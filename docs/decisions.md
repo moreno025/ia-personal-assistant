@@ -13,3 +13,5 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2026-12-22 | Only `api/main.py` reads the configuration, and passes each part what it needs | Use cases and adapters can be tested without environment variables |
 | 2026-12-22 | A required variable has no default: the API does not start without it | An oversight is noticed at startup, not in the middle of a request |
 | 2026-12-22 | The interactive documentation is not available in production | The app is private and does not need to describe its endpoints to anyone else |
+| 2026-12-22 | The model provider is Anthropic, with Claude Sonnet 5.6 (`claude-sonnet-5-6`) | It fits a personal assistant and the monthly limit for now; the model changes with `CHAT_MODEL`, and the cost is reviewed with real token counts |
+| 2026-12-22 | The log never contains messages, replies or keys, only token counts and errors | The conversations are private |

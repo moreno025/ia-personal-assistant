@@ -1,14 +1,15 @@
 # Progress
 
-- **Current phase:** 0.3, `POST /chat` with the model
+- **Current phase:** 1.1, task tools in memory and with tests
 - **Active OpenSpec change:** none
-- **Last closed phase:** 0.2, minimal FastAPI and environment variables
+- **Last closed phase:** 0.3, `POST /chat` with the model
 
 ## Next step
 
-Choose the model provider with current prices and the limit of 10 EUR per month. Then propose the change for phase 0.3 with `/opsx:propose`.
+Propose the change for phase 1.1 with `/opsx:propose`. It also starts the assistant guardrails, the evals and the `new-tool` skill described in the requirements.
 
 ## Open problems
 
 - The GitHub Actions workflow has not run yet: the repository is not on GitHub.
-- `/health` has no authentication. Phase 1.3 decides whether it stays open.
+- `/health` and `/chat` have no authentication, and `/chat` costs money. The API must only run locally until phase 1.3, which also decides whether `/health` stays open.
+- With tools and history, the estimated cost of Claude Sonnet 5.6 is around the monthly limit. Review it with the token counts of the log in phases 1.1 and 1.2.

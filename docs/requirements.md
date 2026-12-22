@@ -100,7 +100,7 @@ Stack:
 - **Frontend:** Next.js with TypeScript, PWA.
 - **Backend:** Python with FastAPI, our own, with hexagonal architecture. Supabase provides the database, login and cron, not the logic.
 - **Data:** Supabase (Postgres, Auth, RLS, Cron).
-- **Model:** Claude (`claude-sonnet-5-6`) as a proposal, behind our own interface and configurable by environment variable.
+- **Model:** Claude Sonnet 5.6 (`claude-sonnet-5-6`), behind our own interface and configurable by environment variable.
 - **Push:** Web Push with VAPID keys.
 - **Deployment:** Vercel. Functions have a limited duration; do not assume permanent processes or write to disk.
 
@@ -301,7 +301,7 @@ It is also worth reviewing published skills before using them: the Supabase ones
 - [ ] Character name
 - [ ] Appearance and animation style
 - [ ] Base personality
-- [ ] Final model provider (phase 0.3)
+- [x] Final model provider: Anthropic, with Claude Sonnet 5.6
 - [x] Monthly spending limit for the model: 10 EUR
 - [ ] Where the user's agenda is today and whether it syncs with Google Calendar
 - [ ] Whether the assistant writes on its own initiative besides the review

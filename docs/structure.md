@@ -19,11 +19,13 @@ One line per important folder and file. Updated when closing each phase.
 | `api/.env.example` | Every environment variable, without secrets; `api/.env` is the local copy that Git ignores |
 | `api/domain/` | Entities and business rules, in plain Python |
 | `api/application/` | Use cases and ports |
+| `api/application/chat.py` | Chat use case, instructions of the assistant and port of the model |
 | `api/adapters/inbound/` | Whoever calls the application: FastAPI, cron |
 | `api/adapters/inbound/http.py` | Creates the FastAPI application and its endpoints |
 | `api/adapters/outbound/` | What the application calls: Supabase, model, push, voice |
+| `api/adapters/outbound/anthropic_model.py` | Calls the models of Anthropic; the only file that knows its SDK |
 | `api/tests/test_architecture.py` | Fails if a layer imports something it must not know |
-| `api/tests/test_*.py` | Tests of the configuration, the endpoints and the entry point |
+| `api/tests/test_*.py` | Tests of each part, with a fake model or a simulated connection |
 | `scripts/check.py` | Single command for format, lint, types and tests |
 | `.github/workflows/check.yml` | Runs the same command on GitHub after each push |
 | `openspec/config.yaml` | Context and rules that OpenSpec uses in every proposal |

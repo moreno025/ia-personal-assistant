@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,3 +17,5 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "production"]
+    anthropic_api_key: SecretStr = Field(min_length=1)
+    chat_model: str = Field(min_length=1)
