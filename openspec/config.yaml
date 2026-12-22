@@ -1,0 +1,14 @@
+schema: spec-driven
+
+context: |
+  Private personal AI assistant for a single user. The repository is public.
+  Stack: Python with FastAPI (api/), Next.js PWA with TypeScript (web/), Supabase, Vercel.
+  Hexagonal architecture: domain <- application <- adapters. Dependencies point inwards.
+  Write everything in the repository in English. Talk to the user in Spanish. The app interface is in Spanish.
+  Never include secrets or personal data in any file.
+  Reference: docs/requirements.md. Current state: PROGRESS.md.
+
+rules:
+  proposal:
+    - One row of the phase tables is one change
+    - State what is out of scope
