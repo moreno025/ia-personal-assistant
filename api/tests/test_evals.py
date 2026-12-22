@@ -1,0 +1,118 @@
+"""Test the runner of the evals with a fake model: no network, no cost."""
+
+import datetime as dt
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+
+from application.model import (
+    ConversationItem,
+    ModelReply,
+    ModelUnavailableError,
+    ToolCall,
+    ToolDefinition,
+)
+from evals import run
+from evals.cases import CASES, WEDNESDAY, Case, Expected
+
+CASE = Case("case", "Mañana a las 10", (Expected("dentista", WEDNESDAY, dt.time(10)),))
+NO_CHANGES = Case("case", "Tengo que comprar leche", ())
+
+
+class FakeModel:
+    """Create the given task, if any, and then reply."""
+
+    def __init__(self, **task: Any) -> None:
+        self._task = task
+
+    def generate(
+        self,
+        instructions: str,
+        tools: Sequence[ToolDefinition],
+        conversation: Sequence[ConversationItem],
+    ) -> ModelReply:
+        if self._task and len(conversation) == 1:
+            arguments = {
+                "date": "2027-03-10",
+                "time": None,
+                "duration_minutes": None,
+                "whole_week": False,
+            }
+            call = ToolCall("call", "create_task", arguments | self._task)
+            return ModelReply("", "tools", 10, 2, (call,))
+        return ModelReply("Hecho", "finished", 10, 2)
+
+
+class BrokenModel:
+    """Fail as if the provider were not available."""
+
+    def generate(
+        self,
+        instructions: str,
+        tools: Sequence[ToolDefinition],
+        conversation: Sequence[ConversationItem],
+    ) -> ModelReply:
+        raise ModelUnavailableError
+
+
+def test_expected_result_passes_and_counts_its_tokens() -> None:
+    result = run.run_case(CASE, FakeModel(title="Ir al Dentista", time="10:00"))
+
+    assert result.problems == ()
+    assert result.tools == ("create_task",)
+    assert (result.requests, result.input_tokens, result.output_tokens) == (2, 20, 4)
+
+
+def test_different_result_explains_what_is_missing_and_unexpected() -> None:
+    result = run.run_case(CASE, FakeModel(title="Dentista", time="11:00"))
+
+    missing, unexpected = result.problems
+    assert missing.startswith("missing: ")
+    assert unexpected.startswith("unexpected: ")
+
+
+def test_unwanted_change_fails() -> None:
+    assert run.run_case(NO_CHANGES, FakeModel()).problems == ()
+    assert run.run_case(NO_CHANGES, FakeModel(title="Leche")).problems
+
+
+def test_provider_error_and_unused_tool_fail() -> None:
+    agenda = Case("case", "¿Qué tengo?", (), tool="view_agenda")
+
+    assert run.run_case(NO_CHANGES, BrokenModel()).problems == (
+        "no reply: ModelUnavailableError",
+    )
+    assert run.run_case(agenda, FakeModel()).problems == ("view_agenda was not used",)
+
+
+def test_question_is_required_or_forbidden() -> None:
+    must_ask = Case("case", "Mañana tengo dentista", (), asks=True)
+    must_not_ask = Case("case", "Mañana tengo que comprar pan", (), asks=False)
+
+    assert run.run_case(must_ask, FakeModel()).problems == ("a question is missing",)
+    assert run.run_case(must_not_ask, FakeModel()).problems == ()
+
+
+@pytest.mark.parametrize(("case", "exit_code"), [(NO_CHANGES, 0), (CASE, 1)])
+def test_exit_code_tells_if_any_case_failed(
+    case: Case,
+    exit_code: int,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(run, "CASES", (NO_CHANGES, case))
+
+    assert run.run_all(FakeModel()) == exit_code
+    assert f"{2 - exit_code} passed, {exit_code} failed" in capsys.readouterr().out
+
+
+def test_a_single_case_can_be_repeated(capsys: pytest.CaptureFixture[str]) -> None:
+    run.run_all(FakeModel(), repeat=3, only="no_day")
+
+    assert "0 passed, 3 failed" in capsys.readouterr().out
+
+
+def test_there_are_between_10_and_15_cases_with_different_names() -> None:
+    assert 10 <= len(CASES) <= 15
+    assert len({case.name for case in CASES}) == len(CASES)

@@ -1,6 +1,7 @@
 """Test how the API reads and validates its configuration."""
 
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -12,6 +13,7 @@ VALID = {
     "APP_ENV": "development",
     "ANTHROPIC_API_KEY": "test-key",
     "CHAT_MODEL": "test-model",
+    "TIME_ZONE": "Europe/Madrid",
 }
 
 
@@ -36,6 +38,7 @@ def test_reads_the_values_from_the_file(tmp_path: Path) -> None:
     assert settings.app_env == "production"
     assert settings.anthropic_api_key.get_secret_value() == "test-key"
     assert settings.chat_model == "test-model"
+    assert settings.time_zone == ZoneInfo("Europe/Madrid")
 
 
 def test_default_file_does_not_depend_on_the_current_folder() -> None:
@@ -84,6 +87,20 @@ def test_value_not_allowed_is_rejected_without_revealing_any(tmp_path: Path) -> 
     assert "test-key" not in message
 
 
+@pytest.mark.parametrize("name", ["Europe/Nowhere", "../secret", "Europe"])
+def test_unknown_time_zone_is_rejected_without_revealing_it(
+    name: str, tmp_path: Path
+) -> None:
+    env_file = write_env_file(tmp_path, TIME_ZONE=name)
+
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=env_file)
+
+    message = str(error.value).replace("Europe/Madrid", "")
+    assert "time_zone" in message
+    assert name not in message
+
+
 def test_key_is_hidden_when_printing_the_configuration(tmp_path: Path) -> None:
     settings = Settings(_env_file=write_env_file(tmp_path))
 
@@ -107,3 +124,4 @@ def test_example_file_only_needs_the_key(monkeypatch: pytest.MonkeyPatch) -> Non
     settings = Settings(_env_file=example)
     assert settings.app_env == "development"
     assert settings.chat_model == "claude-sonnet-5-6"
+    assert settings.time_zone == ZoneInfo("Europe/Madrid")

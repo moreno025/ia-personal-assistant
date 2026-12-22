@@ -1,0 +1,109 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the assistant uses tools to act on the user's data during a message: what it can do, with which limits, and how it stays honest when something fails.
+
+## ADDED Requirements
+
+### Requirement: Task tools
+The assistant SHALL be able to create a task, view the agenda, move a task and complete a task, following the rules of `tasks`. Each result SHALL include the identifier, title, date and day of the week, or first and last day of its week, time, duration and status of the affected tasks.
+
+#### Scenario: Dictated task
+- **WHEN** the user says "Mañana tengo dentista a las 10"
+- **THEN** a pending task about the dentist is saved for tomorrow at 10:00 and the reply confirms it
+
+#### Scenario: Several steps
+- **WHEN** the user asks to move a task that the assistant first has to find
+- **THEN** the assistant views the agenda and moves the task within the same message
+
+### Requirement: Validated arguments
+The system MUST validate the arguments of every tool call before running it. If they are not valid, or the tool does not exist, nothing SHALL change and the model SHALL receive an error that explains what to correct.
+
+#### Scenario: Invalid argument
+- **WHEN** the model asks to create a task with the time "25:00"
+- **THEN** nothing is saved, the model receives the error and can correct the call
+
+#### Scenario: Unknown tool
+- **WHEN** the model asks for a tool that does not exist
+- **THEN** nothing changes and the model receives an error
+
+### Requirement: Only what the user asks for
+The assistant SHALL be instructed to create, move or complete tasks only when the user asks for it or dictates it. A change that is its own idea is proposed in the reply and not made.
+
+#### Scenario: Idea of the assistant
+- **WHEN** the user says that tomorrow is too busy, without asking for a change
+- **THEN** the assistant can propose moving a task, but does not move it
+
+### Requirement: Ask instead of guessing
+The assistant SHALL be instructed not to invent a day or a time, and not to change anything when several tasks match. When it needs an answer, it SHALL explain how to give it in one message, while it does not remember previous ones.
+
+#### Scenario: Several matches
+- **WHEN** there are two tasks about the dentist and the user asks to complete "lo del dentista"
+- **THEN** neither changes and the reply asks which one
+
+### Requirement: Appointments without a time
+The assistant SHALL be instructed to save an appointment without a time and to ask for the time in the same reply. It MUST NOT ask for the time of something that can be done at any moment.
+
+#### Scenario: Appointment
+- **WHEN** the user says "Mañana tengo dentista"
+- **THEN** the task is saved for tomorrow without time and the reply asks at what time it is
+
+#### Scenario: Errand
+- **WHEN** the user says "Mañana tengo que comprar pan"
+- **THEN** the task is saved for tomorrow without time and the reply does not ask for it
+
+### Requirement: Requests without a day
+The assistant SHALL be instructed to save for the current week what the user asks for without a day, and to say so.
+
+#### Scenario: No day
+- **WHEN** the user says "Tengo que comprar leche"
+- **THEN** the task is saved for the current week and the reply says that it is for this week
+
+### Requirement: Recognize repeated tasks
+The assistant MUST NOT create a task for a day or week with pending tasks, including those of the week that contains that day, until the model has received them while answering that message. It SHALL be instructed to compare their meaning and not only their words: to correct the existing task if the user changes it, to say that it already existed if nothing changes, to create it if it is different, and to ask if in doubt.
+
+#### Scenario: Day with tasks not seen yet
+- **WHEN** the model asks to create a task on a day with a pending task that it has not received
+- **THEN** nothing is saved and the model receives the pending tasks of that day
+
+#### Scenario: Same thing in other words
+- **WHEN** there is a pending task "Dentista" for tomorrow without time and the user says "Mañana a las 10 tengo cita para que me miren la muela en el dentista"
+- **THEN** there is still one task, now at 10:00
+
+#### Scenario: From the week to a day
+- **WHEN** "Comprar leche" is pending for this week and the user says "Mañana compro la leche"
+- **THEN** there is still one task, now for tomorrow
+
+#### Scenario: Different task
+- **WHEN** the model has received the pending tasks of the day and asks again to create the task
+- **THEN** it is saved
+
+#### Scenario: Several new tasks at once
+- **WHEN** the user dictates several tasks for an empty day in one message
+- **THEN** all of them are saved without comparing them with each other
+
+### Requirement: Honest about results
+The model SHALL receive the real result of each tool call, marked as an error if it failed. The assistant SHALL be instructed to claim an action only when its result confirms it, and to say what it cannot do, such as deleting tasks.
+
+#### Scenario: Failed tool
+- **WHEN** a tool call fails
+- **THEN** the model receives the failure and not a success
+
+#### Scenario: Deleting
+- **WHEN** the user asks to delete a task
+- **THEN** no task changes and the reply says that it cannot delete yet
+
+### Requirement: Limited tool calls
+The system MUST run 10 tool calls per message at most. Each call over the limit SHALL return an error to the model, so that it can tell the user what is left to do.
+
+#### Scenario: Too many calls
+- **WHEN** the model asks for 12 tool calls in one message
+- **THEN** the first 10 run, the other 2 change nothing and the model is told that the limit was reached
+
+### Requirement: No actions from unfinished responses
+The system MUST NOT run the tool calls of a response that the model did not finish, or that was refused.
+
+#### Scenario: Cut-off response
+- **WHEN** a response contains a tool call but stopped because of the length limit
+- **THEN** the call does not run

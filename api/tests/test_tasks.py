@@ -1,0 +1,269 @@
+"""Test the use cases of the tasks with a fixed clock."""
+
+import datetime as dt
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from adapters.outbound.memory_tasks import MemoryTasks
+from application.tasks import TaskNotFoundError, Tasks
+from domain.task import InvalidTaskError, Task, TaskStatus
+
+MADRID = ZoneInfo("Europe/Madrid")
+TODAY = dt.date(2030, 1, 15)
+YESTERDAY = TODAY - dt.timedelta(days=1)
+TOMORROW = TODAY + dt.timedelta(days=1)
+
+
+def create_tasks(
+    now: dt.datetime = dt.datetime(2030, 1, 15, 18, 0, tzinfo=MADRID),
+) -> Tasks:
+    return Tasks(MemoryTasks(), now=lambda: now)
+
+
+def test_created_task_is_pending_and_appears_in_the_agenda() -> None:
+    tasks = create_tasks()
+
+    task = tasks.create("Dentista", TOMORROW, dt.time(10))
+
+    assert (task.title, task.date, task.time) == ("Dentista", TOMORROW, dt.time(10))
+    assert task.status is TaskStatus.PENDING
+    assert tasks.agenda(TOMORROW, TOMORROW) == [task]
+
+
+def test_each_task_has_its_own_id() -> None:
+    tasks = create_tasks()
+
+    assert tasks.create("Dentista", TODAY).id != tasks.create("Compra", TODAY).id
+
+
+@pytest.mark.parametrize(
+    ("title", "date", "reason"),
+    [
+        ("Dentista", YESTERDAY, "today is 2030-01-15"),
+        (" ", TODAY, "title"),
+    ],
+)
+def test_invalid_task_is_rejected_and_not_saved(
+    title: str, date: dt.date, reason: str
+) -> None:
+    tasks = create_tasks()
+
+    with pytest.raises(InvalidTaskError, match=reason):
+        tasks.create(title, date)
+
+    assert tasks.agenda(YESTERDAY, TOMORROW) == []
+
+
+def test_earlier_today_is_accepted() -> None:
+    assert create_tasks().create("Dentista", TODAY, dt.time(10)).date == TODAY
+
+
+def test_today_is_the_date_of_the_user_and_not_the_one_in_utc() -> None:
+    late_in_utc = dt.datetime(2030, 6, 1, 23, 30, tzinfo=dt.UTC)
+    tasks = create_tasks(now=late_in_utc.astimezone(MADRID))
+
+    with pytest.raises(InvalidTaskError, match="today is 2030-06-02"):
+        tasks.create("Dentista", dt.date(2030, 6, 1))
+
+
+def test_agenda_is_ordered_by_day_and_time_with_no_time_first() -> None:
+    tasks = create_tasks()
+    tasks.create("Mañana", TOMORROW)
+    tasks.create("Comida", TODAY, dt.time(12))
+    tasks.create("Medianoche", TODAY, dt.time(0))
+    tasks.create("Reunión", TODAY, dt.time(9))
+    tasks.create("Sin hora", TODAY)
+
+    titles = [task.title for task in tasks.agenda(TODAY, TOMORROW)]
+
+    assert titles == ["Sin hora", "Medianoche", "Reunión", "Comida", "Mañana"]
+
+
+def test_agenda_without_tasks_is_empty() -> None:
+    assert create_tasks().agenda(TODAY, TODAY) == []
+
+
+def test_agenda_accepts_31_days_but_not_32() -> None:
+    tasks = create_tasks()
+
+    assert tasks.agenda(TODAY, TODAY + dt.timedelta(days=30)) == []
+    with pytest.raises(InvalidTaskError, match="31 days"):
+        tasks.agenda(TODAY, TODAY + dt.timedelta(days=31))
+
+
+def test_agenda_that_ends_before_it_starts_is_rejected() -> None:
+    with pytest.raises(InvalidTaskError, match="ends before"):
+        create_tasks().agenda(TOMORROW, TODAY)
+
+
+@pytest.mark.parametrize(
+    ("date", "time", "expected"),
+    [
+        (TOMORROW, None, (TOMORROW, dt.time(10))),
+        (None, dt.time(12), (TODAY, dt.time(12))),
+        (None, dt.time(0), (TODAY, dt.time(0))),
+        (TOMORROW, dt.time(12), (TOMORROW, dt.time(12))),
+    ],
+)
+def test_move_changes_only_what_is_given(
+    date: dt.date | None, time: dt.time | None, expected: tuple[dt.date, dt.time]
+) -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY, dt.time(10), duration_minutes=30)
+
+    moved = tasks.move(task.id, date, time)
+
+    assert (moved.date, moved.time) == expected
+    assert (moved.id, moved.title, moved.duration_minutes) == (task.id, "Dentista", 30)
+    assert tasks.agenda(TODAY, TOMORROW) == [moved]
+
+
+@pytest.mark.parametrize(
+    ("date", "reason"), [(None, "is missing"), (YESTERDAY, "today is 2030-01-15")]
+)
+def test_invalid_move_is_rejected_and_changes_nothing(
+    date: dt.date | None, reason: str
+) -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY)
+
+    with pytest.raises(InvalidTaskError, match=reason):
+        tasks.move(task.id, date)
+
+    assert tasks.agenda(YESTERDAY, TOMORROW) == [task]
+
+
+def test_new_time_does_not_leave_a_task_in_the_past() -> None:
+    repository = MemoryTasks()
+    overdue = Task(id="1", title="Dentista", date=YESTERDAY)
+    repository.save(overdue)
+    tasks = Tasks(repository, now=lambda: dt.datetime(2030, 1, 15, tzinfo=MADRID))
+
+    with pytest.raises(InvalidTaskError, match="today is 2030-01-15"):
+        tasks.move("1", time=dt.time(12))
+
+    assert repository.get("1") == overdue
+
+
+def test_done_task_is_not_moved() -> None:
+    tasks = create_tasks()
+    done = tasks.complete(tasks.create("Dentista", TODAY).id)
+
+    with pytest.raises(InvalidTaskError, match="already done"):
+        tasks.move(done.id, TOMORROW)
+
+    assert tasks.agenda(TODAY, TOMORROW) == [done]
+
+
+def test_completed_task_stays_done_when_completed_again() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY)
+
+    tasks.complete(task.id)
+    tasks.complete(task.id)
+
+    [found] = tasks.agenda(TODAY, TODAY)
+    assert found.status is TaskStatus.DONE
+
+
+def test_unknown_task_is_not_moved_or_completed() -> None:
+    tasks = create_tasks()
+
+    with pytest.raises(TaskNotFoundError):
+        tasks.move("unknown", TOMORROW)
+    with pytest.raises(TaskNotFoundError):
+        tasks.complete("unknown")
+
+
+@pytest.mark.parametrize("time", [None, dt.time(10)])
+def test_identical_pending_task_is_rejected(time: dt.time | None) -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY, time)
+
+    with pytest.raises(InvalidTaskError, match="already exists"):
+        tasks.create(" dentista ", TODAY, time)
+
+    assert tasks.agenda(TODAY, TODAY) == [task]
+
+
+def test_same_title_is_accepted_at_another_time_or_day_or_when_done() -> None:
+    tasks = create_tasks()
+    morning = tasks.create("Paseo", TODAY, dt.time(9))
+
+    tasks.create("Paseo", TODAY, dt.time(20))
+    tasks.create("Paseo", TOMORROW, dt.time(9))
+    tasks.complete(morning.id)
+    tasks.create("Paseo", TODAY, dt.time(9))
+
+    assert len(tasks.agenda(TODAY, TOMORROW)) == 4
+
+
+MONDAY = dt.date(2030, 1, 14)
+SUNDAY = dt.date(2030, 1, 20)
+
+
+def test_task_without_a_day_is_for_the_current_week() -> None:
+    task = create_tasks().create("Comprar leche", None)
+
+    assert task.whole_week
+    assert (task.date, task.last_day) == (MONDAY, SUNDAY)
+
+
+def test_time_without_a_day_is_rejected_and_not_saved() -> None:
+    tasks = create_tasks()
+
+    with pytest.raises(InvalidTaskError, match="day is missing"):
+        tasks.create("Dentista", None, dt.time(10))
+
+    assert tasks.agenda(MONDAY, SUNDAY) == []
+
+
+def test_current_week_is_accepted_until_sunday_but_not_a_previous_one() -> None:
+    sunday_night = dt.datetime(2030, 1, 20, 23, 0, tzinfo=MADRID)
+    tasks = create_tasks(now=sunday_night)
+
+    assert tasks.create("Comprar leche", None).date == MONDAY
+    with pytest.raises(InvalidTaskError, match="today is 2030-01-20"):
+        tasks.create("Compra", MONDAY - dt.timedelta(days=1), whole_week=True)
+
+
+def test_agenda_puts_the_tasks_of_the_week_at_the_end() -> None:
+    tasks = create_tasks()
+    week = tasks.create("Comprar leche", None)
+    day = tasks.create("Dentista", TOMORROW, dt.time(10))
+
+    assert tasks.agenda(TOMORROW, TOMORROW) == [day, week]
+    assert tasks.agenda(SUNDAY, SUNDAY) == [week]
+    assert tasks.agenda(SUNDAY + dt.timedelta(days=1), dt.date(2030, 1, 31)) == []
+
+
+def test_move_from_the_week_to_a_day_and_back() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Comprar leche", None)
+
+    day = tasks.move(task.id, TOMORROW, dt.time(12))
+    assert (day.whole_week, day.date, day.time) == (False, TOMORROW, dt.time(12))
+
+    week = tasks.move(task.id, whole_week=True)
+    assert (week.whole_week, week.date, week.time) == (True, MONDAY, None)
+
+
+def test_task_of_the_week_does_not_accept_only_a_time() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Comprar leche", None)
+
+    with pytest.raises(InvalidTaskError, match="day is missing"):
+        tasks.move(task.id, time=dt.time(12))
+
+    assert tasks.agenda(MONDAY, SUNDAY) == [task]
+
+
+def test_identical_task_of_the_week_is_rejected() -> None:
+    tasks = create_tasks()
+    tasks.create("Comprar leche", None)
+
+    with pytest.raises(InvalidTaskError, match="already exists"):
+        tasks.create("comprar leche", None)
+
+    assert tasks.create("Comprar leche", MONDAY + dt.timedelta(days=1))

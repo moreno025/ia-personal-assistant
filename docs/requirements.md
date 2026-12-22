@@ -79,7 +79,7 @@ The app is for personal use and is not open to the public. This applies from sta
 - **Honesty:** it encourages, but says tactfully when something is being postponed or a plan is not realistic. The level of casualness changes the tone, never the honesty.
 - **Calculations in code:** free hours and dates are calculated by Python, not by the model.
 - **Security:** a single authorized user, token validated on every endpoint, RLS on every table and keys only on the server.
-- **Time zone:** `Europe/Madrid` by default and configurable; dates stored in UTC.
+- **Time zone:** `Europe/Madrid` by default and configurable; instants stored in UTC, and the date and time of tasks as in the user's calendar.
 - **Interface language:** Spanish.
 - **Cost:** free plans at first; record tokens per request and set a spending limit with the model provider.
 - **Portability:** the assistant logic does not depend on Vercel or the web, so that it can move to a Raspberry Pi.
@@ -134,7 +134,7 @@ ia-personal-assistant/
 | `settings` | language, practice mode, level, casualness, review time, time zone |
 | `messages` | role, content, date, tokens |
 | `memories` | remembered fact, source, date |
-| `tasks` | title, date, time, duration, status, times postponed, goal |
+| `tasks` | title, date, whole week or not, time, duration, status, times postponed, goal |
 | `base_schedule` | day of the week, start, end, type |
 | `goals` | measurable target, deadline, hours per week, milestones, status |
 | `reviews` | date, summary, done, pending, reasons |
@@ -188,7 +188,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | Phase | What is done | Finished when |
 | --- | --- | --- |
 | 1.1 | Task tools, in memory and with tests | "I have the dentist tomorrow at 10" creates the task |
-| 1.2 | Supabase: tables, migrations and RLS | History and tasks survive a restart |
+| 1.2 | Supabase: tables, migrations and RLS; history and `delete_task` with confirmation | History and tasks survive a restart |
 | 1.3 | Login and single-user access | Without a valid session, endpoints return 401 or 403 |
 | 1.4 | Chat in Next.js with streaming | It is possible to converse from the browser |
 | 1.5 | Tasks and agenda dashboard, and `plan_day` | Tasks can be seen and edited; the plan is confirmed before saving |

@@ -1,61 +1,312 @@
-"""Test the chat use case with a fake model."""
+"""Test the chat use case with a fake model and tasks in memory."""
 
+import datetime as dt
+import json
 import logging
+from collections.abc import Sequence
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from application.chat import INSTRUCTIONS, Chat, IncompleteReplyError, ModelReply
+from adapters.outbound.memory_tasks import MemoryTasks
+from application.chat import INSTRUCTIONS, Chat, IncompleteReplyError, describe_dates
+from application.model import (
+    ConversationItem,
+    ModelReply,
+    ModelUnavailableError,
+    ReplyError,
+    ToolCall,
+    ToolDefinition,
+    ToolResults,
+    UserMessage,
+)
+from application.task_tools import TaskTools
+from application.tasks import Tasks
+
+MADRID = ZoneInfo("Europe/Madrid")
+NOW = dt.datetime(2030, 1, 15, 18, 5, tzinfo=MADRID)
+TOMORROW = dt.date(2030, 1, 16)
+
+
+def finished(text: str = "Hola, ¿qué tal?") -> ModelReply:
+    return ModelReply(text, "finished", input_tokens=50, output_tokens=20)
+
+
+def asks_for(*calls: ToolCall) -> ModelReply:
+    return ModelReply("Voy", "tools", 50, 20, calls)
+
+
+def create(title: str = "Dentista", **changes: Any) -> ToolCall:
+    arguments: dict[str, Any] = {"title": title, "date": "2030-01-16", "time": "10:00"}
+    arguments |= {"duration_minutes": None, "whole_week": False} | changes
+    return ToolCall(f"id of {title}", "create_task", arguments)
+
+
+def view() -> ToolCall:
+    return ToolCall("view", "view_agenda", {"start": "2030-01-16", "end": "2030-01-16"})
 
 
 class FakeModel:
-    """Return a fixed reply and remember what it received."""
+    """Return the given replies in order and remember what it received."""
 
-    def __init__(self, text: str = "Hola, ¿qué tal?", complete: bool = True) -> None:
-        self.received: list[tuple[str, str]] = []
-        self._reply = ModelReply(text, complete, input_tokens=50, output_tokens=20)
+    def __init__(self, *replies: ModelReply | ReplyError) -> None:
+        self.received: list[tuple[str, list[ConversationItem]]] = []
+        self._replies = list(replies)
 
-    def generate(self, instructions: str, message: str) -> ModelReply:
-        self.received.append((instructions, message))
-        return self._reply
+    def generate(
+        self,
+        instructions: str,
+        tools: Sequence[ToolDefinition],
+        conversation: Sequence[ConversationItem],
+    ) -> ModelReply:
+        assert len(tools) == 4
+        self.received.append((instructions, list(conversation)))
+        reply = self._replies.pop(0)
+        if isinstance(reply, ReplyError):
+            raise reply
+        return reply
+
+    def last_results(self) -> ToolResults:
+        last = self.received[-1][1][-1]
+        assert isinstance(last, ToolResults)
+        return last
 
 
-def test_returns_the_reply_of_the_model() -> None:
-    assert Chat(FakeModel()).reply("Hola") == "Hola, ¿qué tal?"
+@pytest.fixture
+def tasks() -> Tasks:
+    return Tasks(MemoryTasks(), lambda: NOW)
 
 
-def test_each_message_is_sent_alone_with_the_instructions() -> None:
-    model = FakeModel()
-    chat = Chat(model)
+def create_chat(model: FakeModel, tasks: Tasks) -> Chat:
+    return Chat(model, TaskTools(tasks), lambda: NOW)
 
-    chat.reply("Me llamo Ana")
+
+def titles(tasks: Tasks) -> list[str]:
+    return [task.title for task in tasks.agenda(TOMORROW, TOMORROW)]
+
+
+def test_returns_the_reply_when_no_tool_is_needed(tasks: Tasks) -> None:
+    model = FakeModel(finished())
+
+    assert create_chat(model, tasks).reply("Hola") == "Hola, ¿qué tal?"
+    assert len(model.received) == 1
+
+
+def test_each_message_is_sent_alone_with_the_instructions(tasks: Tasks) -> None:
+    model = FakeModel(asks_for(create()), finished(), finished())
+    chat = create_chat(model, tasks)
+
+    chat.reply("Mañana tengo dentista a las 10")
     chat.reply("¿Cómo me llamo?")
 
-    assert model.received == [
-        (INSTRUCTIONS, "Me llamo Ana"),
-        (INSTRUCTIONS, "¿Cómo me llamo?"),
+    instructions, conversation = model.received[-1]
+    assert instructions == f"{INSTRUCTIONS}\n{describe_dates(NOW)}"
+    assert conversation == [UserMessage("¿Cómo me llamo?")]
+
+
+def test_dates_include_now_and_the_next_14_days() -> None:
+    lines = describe_dates(NOW).splitlines()
+
+    assert lines[0] == "Now it is Tuesday 2030-01-15, 18:05 (Europe/Madrid)."
+    assert lines[2] == "- Wednesday 2030-01-16"
+    assert lines[-1] == "- Tuesday 2030-01-29"
+    assert len(lines) == 2 + 14
+
+
+def test_date_changes_after_midnight_without_creating_the_chat_again(
+    tasks: Tasks,
+) -> None:
+    model = FakeModel(finished(), finished())
+    times = iter([NOW, NOW + dt.timedelta(hours=6)])
+    chat = Chat(model, TaskTools(tasks), lambda: next(times))
+
+    chat.reply("Hola")
+    chat.reply("Hola")
+
+    assert "Now it is Tuesday 2030-01-15" in model.received[0][0]
+    assert "Now it is Wednesday 2030-01-16, 00:05" in model.received[1][0]
+
+
+def test_runs_the_tool_and_returns_only_the_final_text(tasks: Tasks) -> None:
+    first = asks_for(create())
+    model = FakeModel(first, finished("Guardado"))
+
+    assert create_chat(model, tasks).reply("Mañana dentista a las 10") == "Guardado"
+
+    assert titles(tasks) == ["Dentista"]
+    conversation = model.received[1][1]
+    assert conversation[:2] == [UserMessage("Mañana dentista a las 10"), first]
+    [result] = model.last_results().results
+    assert json.loads(result.content)["title"] == "Dentista"
+
+
+def test_a_tool_can_use_the_result_of_the_previous_one(tasks: Tasks) -> None:
+    task = tasks.create("Dentista", TOMORROW)
+    complete = ToolCall("done", "complete_task", {"task_id": task.id})
+    model = FakeModel(asks_for(view()), asks_for(complete), finished("Hecho"))
+
+    assert create_chat(model, tasks).reply("Ya fui al dentista") == "Hecho"
+
+    assert [len(conversation) for _, conversation in model.received] == [1, 3, 5]
+    assert tasks.agenda(TOMORROW, TOMORROW)[0].status == "done"
+
+
+def test_results_of_one_reply_go_together_with_their_errors(tasks: Tasks) -> None:
+    model = FakeModel(
+        asks_for(create("Compra", time="25:00"), create("Dentista")), finished()
+    )
+
+    create_chat(model, tasks).reply("Mañana compra y dentista")
+
+    results = model.last_results().results
+    assert [(result.call_id, result.is_error) for result in results] == [
+        ("id of Compra", True),
+        ("id of Dentista", False),
     ]
+    assert titles(tasks) == ["Dentista"]
+
+
+def test_only_ten_calls_run_even_in_several_replies(tasks: Tasks) -> None:
+    calls = [create(str(number)) for number in range(12)]
+    model = FakeModel(asks_for(*calls[:9]), asks_for(*calls[9:]), finished())
+
+    create_chat(model, tasks).reply("Mañana doce cosas")
+
+    assert len(titles(tasks)) == 10
+    results = model.last_results().results
+    assert [result.is_error for result in results] == [False, True, True]
+    assert "limit of 10" in results[-1].content
+
+
+def test_sixth_request_is_the_last_and_its_calls_do_not_run(tasks: Tasks) -> None:
+    replies = [asks_for(create(str(number))) for number in range(7)]
+    model = FakeModel(*replies)
+
+    with pytest.raises(IncompleteReplyError):
+        create_chat(model, tasks).reply("Mañana muchas cosas")
+
+    assert len(model.received) == 6
+    assert titles(tasks) == ["0", "1", "2", "3", "4"]
 
 
 @pytest.mark.parametrize(
-    ("text", "complete"), [("A medias", False), ("", True), (" \n", True)]
+    ("text", "outcome"),
+    [("A medias", "incomplete"), ("", "finished"), (" \n", "finished")],
 )
-def test_unfinished_reply_is_rejected_but_its_tokens_are_logged(
-    text: str, complete: bool, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.INFO)
-
-    with pytest.raises(IncompleteReplyError):
-        Chat(FakeModel(text, complete)).reply("Hola")
-
-    assert "input_tokens=50 output_tokens=20" in caplog.text
-
-
-def test_log_has_the_tokens_but_not_the_conversation(
+def test_unfinished_reply_runs_nothing_but_its_tokens_are_logged(
+    text: str,
+    outcome: Literal["finished", "incomplete"],
+    tasks: Tasks,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.DEBUG)
+    caplog.set_level(logging.INFO)
+    model = FakeModel(ModelReply(text, outcome, 50, 20, (create(),)))
 
-    Chat(FakeModel(text="respuesta privada")).reply("mensaje privado")
+    with pytest.raises(IncompleteReplyError):
+        create_chat(model, tasks).reply("Hola")
+
+    assert titles(tasks) == []
+    assert "input_tokens=50 output_tokens=20" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("call", "changes_saved"),
+    [(create(), True), (create(time="25:00"), False), (view(), False)],
+)
+@pytest.mark.parametrize(
+    "failure", [ModelUnavailableError, lambda: ModelReply("", "incomplete", 1, 1)]
+)
+def test_error_tells_if_changes_were_saved_and_keeps_them(
+    call: ToolCall, changes_saved: bool, failure: Any, tasks: Tasks
+) -> None:
+    model = FakeModel(asks_for(call), failure())
+
+    with pytest.raises(ReplyError) as error:
+        create_chat(model, tasks).reply("Mañana dentista")
+
+    assert error.value.changes_saved is changes_saved
+    assert titles(tasks) == (["Dentista"] if changes_saved else [])
+
+
+def test_log_has_tools_and_tokens_but_nothing_private(
+    tasks: Tasks, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    invented = ToolCall("call", "nombre privado", {})
+    model = FakeModel(
+        asks_for(create("título privado"), create(time="hora privada"), invented),
+        finished("respuesta privada"),
+    )
+
+    create_chat(model, tasks).reply("mensaje privado")
 
     assert "input_tokens=50 output_tokens=20" in caplog.text
+    assert "name=create_task ok=True" in caplog.text
+    assert "name=create_task ok=False" in caplog.text
+    assert "name=unknown ok=False" in caplog.text
     assert "privad" not in caplog.text
+    assert "2030-01-16" not in caplog.text
+
+
+def test_new_task_waits_until_the_model_sees_the_ones_of_that_day(
+    tasks: Tasks,
+) -> None:
+    tasks.create("Dentista", TOMORROW)
+    model = FakeModel(
+        asks_for(create("Compra")), asks_for(create("Compra")), finished()
+    )
+
+    create_chat(model, tasks).reply("Mañana a las 10, compra")
+
+    first, second = (
+        item for item in model.received[-1][1] if isinstance(item, ToolResults)
+    )
+    assert first.results[0].is_error
+    assert "Dentista" in first.results[0].content
+    assert not second.results[0].is_error
+    assert titles(tasks) == ["Dentista", "Compra"]
+
+
+def test_calls_of_the_same_reply_do_not_count_as_seen(tasks: Tasks) -> None:
+    tasks.create("Dentista", TOMORROW)
+    model = FakeModel(
+        asks_for(view(), create("Compra"), create("Gimnasio")), finished()
+    )
+
+    create_chat(model, tasks).reply("Mañana compra y gimnasio")
+
+    results = model.last_results().results
+    assert [result.is_error for result in results] == [False, True, True]
+    assert titles(tasks) == ["Dentista"]
+
+
+def test_task_is_created_at_once_after_viewing_that_day(tasks: Tasks) -> None:
+    tasks.create("Dentista", TOMORROW)
+    model = FakeModel(asks_for(view()), asks_for(create("Compra")), finished())
+
+    create_chat(model, tasks).reply("Mañana compra")
+
+    assert titles(tasks) == ["Dentista", "Compra"]
+
+
+def test_each_message_starts_without_having_seen_any_task(tasks: Tasks) -> None:
+    model = FakeModel(
+        asks_for(create("Compra")), finished(), asks_for(create("Gimnasio")), finished()
+    )
+    chat = create_chat(model, tasks)
+
+    chat.reply("Mañana compra")
+    chat.reply("Mañana gimnasio")
+
+    assert model.last_results().results[0].is_error
+    assert titles(tasks) == ["Compra"]
+
+
+def test_done_tasks_do_not_stop_a_new_one(tasks: Tasks) -> None:
+    tasks.complete(tasks.create("Dentista", TOMORROW).id)
+    model = FakeModel(asks_for(create("Compra")), finished())
+
+    create_chat(model, tasks).reply("Mañana compra")
+
+    assert len(titles(tasks)) == 2

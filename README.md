@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 0.3 (chat with the model) is finished. The API runs locally and answers messages, still without tools or history. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.1 (task tools) is finished. The API runs locally and manages tasks by conversation, still in memory and without history. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
@@ -39,13 +39,14 @@ uv run --directory api uvicorn main:app --reload
 - Health: <http://127.0.0.1:8000/health>
 - Interactive documentation, only in development: <http://127.0.0.1:8000/docs>
 
-To try the chat, open the documentation, choose `POST /chat` and "Try it out", write a message and press "Execute". Each message is answered on its own, without history. If the response is a 503 error, the terminal shows the cause.
+To try the chat, open the documentation, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move and complete tasks. Each message is answered on its own, without history, and the tasks are lost when the API restarts, also when `--reload` detects a change. If the response is a 503 error, the terminal shows the cause.
 
 | Variable | Required | Values |
 | --- | --- | --- |
 | `APP_ENV` | Yes | `development` or `production` |
 | `ANTHROPIC_API_KEY` | Yes | Secret key of the Claude Console |
 | `CHAT_MODEL` | Yes | Anthropic model that replies, such as `claude-sonnet-5-6` |
+| `TIME_ZONE` | Yes | Time zone of the user, with its IANA name, such as `Europe/Madrid` |
 
 ### Check the code
 
@@ -60,6 +61,16 @@ To fix the format:
 ```bash
 uv run --project api ruff format api scripts
 ```
+
+### Evaluate the assistant
+
+The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks. Run them after changing the instructions, the tools or the model. A full run costs about 0.23 USD, so the command above does not include them:
+
+```bash
+uv run --directory api python -m evals.run
+```
+
+`--repeat 3` runs each case three times, and `--only no_day` runs a single case.
 
 ## Documentation
 

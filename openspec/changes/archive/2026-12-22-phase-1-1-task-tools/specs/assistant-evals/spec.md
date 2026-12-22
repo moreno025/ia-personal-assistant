@@ -1,0 +1,39 @@
+# Spec Delta
+
+## Purpose
+
+Checks with example phrases that the real model understands the user and uses the tools well, which the automated tests with a fake model cannot prove.
+
+## ADDED Requirements
+
+### Requirement: Example phrases with expected results
+The project SHALL have between 10 and 15 evals. Each one SHALL define a phrase in Spanish, the existing tasks, a fixed current date and the expected result, and SHALL be judged by the tasks that exist afterwards, the tools used and whether the reply asks something, not by the exact words of the reply.
+
+#### Scenario: Passed eval
+- **WHEN** the phrase is "Mañana tengo dentista a las 10" and the model saves a task about the dentist for the day after the fixed date at 10:00
+- **THEN** the eval passes, whatever the wording of the reply
+
+#### Scenario: Unwanted change
+- **WHEN** the phrase does not ask for a change and the model changes a task
+- **THEN** the eval fails
+
+### Requirement: Evals run only on request
+The evals SHALL run with their own command, because they use the paid model. The check command and GitHub Actions MUST NOT run them. They are run when the instructions, the tools or the model change.
+
+#### Scenario: Check command
+- **WHEN** the check command runs
+- **THEN** no request is sent to the provider
+
+### Requirement: Clear eval results
+The command SHALL show whether each eval passed, the reason of each failure and the total tokens used, and SHALL finish with an error if any failed. A provider error counts as a failure.
+
+#### Scenario: One failure
+- **WHEN** one eval fails and the rest pass
+- **THEN** the command names it, explains the difference and finishes with an error
+
+### Requirement: Evals use no personal data
+The evals MUST use invented tasks and MUST NOT read or change the tasks of the user.
+
+#### Scenario: Separate tasks
+- **WHEN** an eval creates a task
+- **THEN** that task exists only during that eval

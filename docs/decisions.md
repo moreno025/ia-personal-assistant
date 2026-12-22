@@ -15,3 +15,8 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2026-12-22 | The interactive documentation is not available in production | The app is private and does not need to describe its endpoints to anyone else |
 | 2026-12-22 | The model provider is Anthropic, with Claude Sonnet 5.6 (`claude-sonnet-5-6`) | It fits a personal assistant and the monthly limit for now; the model changes with `CHAT_MODEL`, and the cost is reviewed with real token counts |
 | 2026-12-22 | The log never contains messages, replies or keys, only token counts and errors | The conversations are private |
+| 2026-12-22 | Tasks store the date and time of the user's calendar; instants, such as creation dates, are stored in UTC | "Dentist at 10" must stay at 10 when the clocks change, and a task without time is a day, not an instant |
+| 2026-12-22 | `api/evals/run.py` also reads the configuration, besides `api/main.py` | It is a second entry point: it uses the real model with invented tasks |
+| 2026-12-22 | `delete_task` moves from phase 1.1 to 1.2 | It needs a confirmation, and the assistant does not remember the previous message until then |
+| 2026-12-22 | The code shows the existing tasks and the model decides whether a new one is repeated | Only the model compares meanings, but an instruction to look first can be ignored |
+| 2026-12-22 | A task can be for a day or for any day of a week, from Monday to Sunday. Without a day, it is for the current week | Writing something down must not require deciding the day |
