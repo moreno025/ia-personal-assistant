@@ -72,6 +72,7 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF9 | Voice: press to talk and audio response | 3 |
 | RF10 | Animated character with idle, listening, thinking and speaking states | 3 |
 | RF11 | Client on an ESP32-S3 smartwatch or keychain, with the same memory and tools | 4 |
+| RF12 | Search everything the user has given the assistant before replying (RAG), and say so when it finds nothing | After stage 1 |
 
 ## Non-functional requirements
 
@@ -305,6 +306,7 @@ It is also worth reviewing published skills before using them: the Supabase ones
 - [x] Monthly spending limit for the model: 10 EUR
 - [ ] Where the user's agenda is today and whether it syncs with Google Calendar
 - [ ] Whether the assistant writes on its own initiative besides the review
+- [ ] RAG (RF12): reviewed when stage 1 is finished. Whether there will be files or large amounts of data, whether `messages` and `memories` are enough without it, its phase and the embeddings provider, within the monthly limit
 - [ ] Languages to practice and level in each one
 - [ ] Speech-to-text and text-to-speech providers (stage 3)
 - [ ] Board model (stage 4)
