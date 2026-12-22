@@ -20,3 +20,7 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2026-12-22 | `delete_task` moves from phase 1.1 to 1.2 | It needs a confirmation, and the assistant does not remember the previous message until then |
 | 2026-12-22 | The code shows the existing tasks and the model decides whether a new one is repeated | Only the model compares meanings, but an instruction to look first can be ignored |
 | 2026-12-22 | A task can be for a day or for any day of a week, from Monday to Sunday. Without a day, it is for the current week | Writing something down must not require deciding the day |
+| 2026-12-22 | There are two Supabase databases with the same migrations: a local one, for development and tests, and a hosted one | Tests and mistakes never touch the real data |
+| 2026-12-22 | The API uses the secret key of Supabase and its adapters filter every request by the user. The public roles have no access to any table | The key ignores RLS, but it is simple, fits Vercel and works without a session, which the cron needs. Only the API touches the data, so its rules are in one place |
+| 2026-12-22 | The code enforces the confirmation before deleting: only the next message can confirm it | The model interprets whether the user agrees, but its mistake must not be enough to delete something |
+| 2026-12-22 | All messages are stored and the model receives the last 20 | It is enough to follow a conversation and keeps the cost within the limit |

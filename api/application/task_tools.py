@@ -8,6 +8,7 @@ import inspect
 import json
 import re
 from abc import abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Annotated, Any, ClassVar
 
@@ -21,6 +22,7 @@ from pydantic import (
 )
 
 from application.model import ToolCall, ToolDefinition, ToolResult
+from application.storage import StorageUnavailableError
 from application.tasks import TaskNotFoundError, Tasks
 from domain.task import InvalidTaskError, Task, TaskStatus
 
@@ -80,11 +82,28 @@ class UnseenTasksError(Exception):
         )
 
 
+class DeletionNotConfirmedError(Exception):
+    """The user must confirm the deletion in the next message."""
+
+    def __init__(self, task: Task) -> None:
+        super().__init__(
+            f"The user has not confirmed yet that this task must be deleted: "
+            f"{_to_json(_describe(task))}. Do not call delete_task again now: name the "
+            "task in your reply and ask the user to confirm that it must be deleted"
+        )
+
+
 @dataclass
 class ToolContext:
-    """What the tools can use while one message is answered."""
+    """What the tools can use while one message is answered.
+
+    `confirmable` has the tasks that the previous reply asked to delete, and
+    `deletion_requests` the ones that need a confirmation in the next message.
+    """
 
     tasks: Tasks
+    confirmable: frozenset[str] = frozenset()
+    deletion_requests: list[str] = field(default_factory=list)
     seen: set[str] = field(default_factory=set)
     just_shown: set[str] = field(default_factory=set)
 
@@ -205,16 +224,64 @@ class CompleteTask(TaskTool):
         return _describe(context.tasks.complete(self.task_id))
 
 
+class DeleteTask(TaskTool):
+    """Delete a task permanently. A task that is done is completed, not deleted.
+
+    Use it only when the user asks to delete, remove or cancel a task. The first call
+    deletes nothing: it returns an error, and you must ask the user to confirm. Call it
+    again only if the next message of the user confirms it. If several tasks match, ask
+    which one.
+    """
+
+    name = "delete_task"
+    changes_data = True
+
+    task_id: str = Field(
+        description="Id returned by another tool, or listed as waiting for confirmation"
+    )
+
+    def run(self, context: ToolContext) -> dict[str, Any]:
+        if self.task_id not in context.confirmable:
+            task = context.tasks.find(self.task_id)
+            if task.id not in context.deletion_requests:
+                context.deletion_requests.append(task.id)
+            raise DeletionNotConfirmedError(task)
+        return {"deleted": _describe(context.tasks.delete(self.task_id))}
+
+
 TOOLS: dict[str, type[TaskTool]] = {
-    tool.name: tool for tool in (CreateTask, ViewAgenda, MoveTask, CompleteTask)
+    tool.name: tool
+    for tool in (CreateTask, ViewAgenda, MoveTask, CompleteTask, DeleteTask)
 }
 
 
 class ToolSession:
     """Run the calls that the model asks for while one message is answered."""
 
-    def __init__(self, tasks: Tasks) -> None:
-        self._context = ToolContext(tasks)
+    def __init__(self, tasks: Tasks, confirmable: Iterable[str] = ()) -> None:
+        self._context = ToolContext(tasks, frozenset(confirmable))
+        self.storage_failed_while_changing = False
+
+    @property
+    def deletion_requests(self) -> tuple[str, ...]:
+        """Return the tasks that the user must confirm in the next message."""
+        return tuple(self._context.deletion_requests)
+
+    def describe_confirmable(self) -> str:
+        """Write the tasks that this message can confirm, or nothing."""
+        waiting = []
+        for task_id in sorted(self._context.confirmable):
+            try:
+                waiting.append(_describe(self._context.tasks.find(task_id)))
+            except TaskNotFoundError:
+                continue
+        if not waiting:
+            return ""
+        return (
+            "Your previous reply asked the user to confirm the deletion of these "
+            f"tasks: {_to_json(waiting)}. If the new message confirms it, call "
+            "delete_task with their id. If not, do not delete them.\n"
+        )
 
     def results_sent(self) -> None:
         """Remember that the model has received the results of its last calls."""
@@ -229,8 +296,16 @@ class ToolSession:
             content = tool.model_validate(call.arguments).run(self._context)
         except ValidationError as error:
             return _error(call, _explain(error))
-        except (InvalidTaskError, TaskNotFoundError, UnseenTasksError) as error:
+        except (
+            InvalidTaskError,
+            TaskNotFoundError,
+            UnseenTasksError,
+            DeletionNotConfirmedError,
+        ) as error:
             return _error(call, str(error))
+        except StorageUnavailableError:
+            self.storage_failed_while_changing = tool.changes_data
+            raise
         return ToolResult(
             call_id=call.id,
             content=_to_json(content),
@@ -245,9 +320,12 @@ class TaskTools:
         self._tasks = tasks
         self.definitions = [_define(tool) for tool in TOOLS.values()]
 
-    def start(self) -> ToolSession:
-        """Create a session in which the model has not seen any task yet."""
-        return ToolSession(self._tasks)
+    def start(self, confirmable: Iterable[str] = ()) -> ToolSession:
+        """Create a session in which the model has not seen any task yet.
+
+        Only the tasks in `confirmable` can be deleted.
+        """
+        return ToolSession(self._tasks, confirmable)
 
 
 def _to_json(content: object) -> str:

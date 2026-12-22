@@ -4,9 +4,13 @@ import datetime as dt
 import logging
 from collections.abc import Callable
 
+from application.history import MessageHistory, StoredMessage
 from application.model import (
+    AssistantMessage,
     ChatModel,
     ConversationItem,
+    DataUnavailableError,
+    Instructions,
     ModelReply,
     ReplyError,
     ToolCall,
@@ -14,6 +18,7 @@ from application.model import (
     ToolResults,
     UserMessage,
 )
+from application.storage import StorageUnavailableError
 from application.task_tools import TOOLS, WEEKDAYS, TaskTools, ToolSession
 
 logger = logging.getLogger(__name__)
@@ -21,6 +26,7 @@ logger = logging.getLogger(__name__)
 MAX_TOOL_CALLS = 10
 MAX_MODEL_REQUESTS = 6
 UPCOMING_DAYS = 14
+REMEMBERED_MESSAGES = 20
 
 INSTRUCTIONS = """\
 You are the personal assistant of a single user.
@@ -32,8 +38,8 @@ Replies:
 tactfully.
 
 Tasks:
-- Create, move or complete tasks only when the user asks for it or dictates it. \
-If a change is your own idea, propose it and do not make it.
+- Create, move, complete or delete tasks only when the user asks for it or dictates \
+it. If a change is your own idea, propose it and do not make it.
 - Never guess a day or a time that the user does not say.
 - Without a day, save the task for this week and say that it is for any day of \
 this week, so that the user can choose one.
@@ -47,10 +53,16 @@ existed.
 - Claim that something is done only if the result of the tool confirms it. If a \
 tool fails, say so.
 - When you save or move a task, mention its day of the week, date and time.
-- You cannot delete tasks yet. If the user asks for it, say so.
-- You do not remember previous messages. When you ask something, give an example \
-of a complete answer. If the task is already saved, the example names it, such as \
-"The dentist tomorrow is at 10". If not, say that nothing was saved.
+- Deleting a task needs a confirmation in the next message of the user. Name the \
+task and ask. Do not say that it is deleted until the tool confirms it.
+
+Conversation:
+- You receive only the last messages. Those of the user start with the date on which \
+they were sent: understand words such as tomorrow from that date.
+- A short message can be the answer to your last question: apply it to what you were \
+talking about.
+- Previous messages can be out of date. To know which tasks exist or how they are \
+now, use the tools.
 """
 
 
@@ -59,62 +71,116 @@ class IncompleteReplyError(ReplyError):
 
 
 class Chat:
-    """Answer the messages of the user, each one on its own."""
+    """Answer the messages of the user and remember the conversation."""
 
     def __init__(
-        self, model: ChatModel, tools: TaskTools, now: Callable[[], dt.datetime]
+        self,
+        model: ChatModel,
+        tools: TaskTools,
+        history: MessageHistory,
+        now: Callable[[], dt.datetime],
     ) -> None:
-        """Receive the model, its tools and a clock in the time zone of the user."""
+        """Receive the model, its tools, the history and a clock.
+
+        The clock gives the time in the time zone of the user.
+        """
         self._model = model
         self._tools = tools
+        self._history = history
         self._now = now
 
     def reply(self, message: str) -> str:
-        """Return the finished reply, or raise a ReplyError."""
-        instructions = f"{INSTRUCTIONS}\n{describe_dates(self._now())}"
-        conversation: list[ConversationItem] = [UserMessage(message)]
-        session = self._tools.start()
-        calls_left = MAX_TOOL_CALLS
+        """Return the finished reply and store it, or raise a ReplyError."""
         changes_saved = False
+        session: ToolSession | None = None
         try:
+            now = self._now()
+            previous = self._history.recent(REMEMBERED_MESSAGES)
+            session = self._tools.start(
+                previous[-1].deletion_requests if previous else ()
+            )
+            instructions = Instructions(
+                INSTRUCTIONS, describe_dates(now) + session.describe_confirmable()
+            )
+            conversation = [_remember(item, now.tzinfo) for item in previous]
+            conversation.append(UserMessage(message))
+            calls_left = MAX_TOOL_CALLS
+            input_tokens = output_tokens = 0
             for request in range(1, MAX_MODEL_REQUESTS + 1):
                 reply = self._ask(instructions, conversation)
+                input_tokens += reply.input_tokens
+                output_tokens += reply.output_tokens
                 if reply.outcome == "finished" and reply.text.strip():
+                    self._history.add(
+                        StoredMessage("user", message, now),
+                        StoredMessage(
+                            "assistant",
+                            reply.text,
+                            self._now(),
+                            input_tokens,
+                            output_tokens,
+                            session.deletion_requests,
+                        ),
+                    )
                     return reply.text
                 if reply.outcome != "tools" or request == MAX_MODEL_REQUESTS:
                     break
-                results = [
-                    _run(session, call) if position < calls_left else _over_limit(call)
-                    for position, call in enumerate(reply.tool_calls)
-                ]
+                results = []
+                for position, call in enumerate(reply.tool_calls):
+                    result = (
+                        _run(session, call)
+                        if position < calls_left
+                        else _over_limit(call)
+                    )
+                    changes_saved |= result.data_changed
+                    results.append(result)
                 calls_left -= len(results)
-                changes_saved |= any(result.data_changed for result in results)
                 conversation += [reply, ToolResults(tuple(results))]
                 session.results_sent()
             raise IncompleteReplyError
         except ReplyError as error:
             error.changes_saved = changes_saved
             raise
+        except StorageUnavailableError as error:
+            unavailable = DataUnavailableError()
+            unavailable.changes_saved = changes_saved or (
+                session is not None and session.storage_failed_while_changing
+            )
+            raise unavailable from error
 
     def _ask(
-        self, instructions: str, conversation: list[ConversationItem]
+        self, instructions: Instructions, conversation: list[ConversationItem]
     ) -> ModelReply:
         reply = self._model.generate(
             instructions, self._tools.definitions, conversation
         )
         logger.info(
-            "Model reply: outcome=%s input_tokens=%d output_tokens=%d",
+            "Model reply: outcome=%s input_tokens=%d output_tokens=%d "
+            "cache_read_tokens=%d cache_write_tokens=%d",
             reply.outcome,
             reply.input_tokens,
             reply.output_tokens,
+            reply.cache_read_tokens,
+            reply.cache_write_tokens,
         )
         return reply
 
 
+def _remember(message: StoredMessage, zone: dt.tzinfo | None) -> ConversationItem:
+    if message.role == "assistant":
+        return AssistantMessage(message.text)
+    sent = message.created_at.astimezone(zone)
+    return UserMessage(f"[{_describe_day(sent.date())} {sent:%H:%M}] {message.text}")
+
+
 def _run(session: ToolSession, call: ToolCall) -> ToolResult:
-    result = session.run(call)
     # The model could invent a name that contains private data.
     name = call.name if call.name in TOOLS else "unknown"
+    try:
+        result = session.run(call)
+    except StorageUnavailableError:
+        logger.info("Tool call: name=%s ok=False", name)
+        raise
     logger.info("Tool call: name=%s ok=%s", name, not result.is_error)
     return result
 

@@ -1,6 +1,7 @@
 """Test the use cases of the tasks with a fixed clock."""
 
 import datetime as dt
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -174,6 +175,54 @@ def test_unknown_task_is_not_moved_or_completed() -> None:
         tasks.move("unknown", TOMORROW)
     with pytest.raises(TaskNotFoundError):
         tasks.complete("unknown")
+    with pytest.raises(TaskNotFoundError):
+        tasks.delete("unknown")
+
+
+@pytest.mark.parametrize("done", [False, True])
+def test_deletes_only_that_task_pending_or_done(done: bool) -> None:
+    tasks = create_tasks()
+    dentist = tasks.create("Dentista", TODAY)
+    other = tasks.create("Compra", TODAY)
+    if done:
+        dentist = tasks.complete(dentist.id)
+
+    assert tasks.delete(dentist.id) == dentist
+
+    assert tasks.agenda(TODAY, TODAY) == [other]
+
+
+@pytest.mark.parametrize(
+    ("week", "change", "expected"),
+    [
+        (False, {"date": dt.date(2030, 1, 18)}, 1),
+        (False, {"date": TODAY}, 0),
+        (False, {"time": dt.time(12)}, 0),
+        (False, {"date": dt.date(2030, 1, 16), "time": dt.time(12)}, 0),
+        (False, {"whole_week": True}, 1),
+        (True, {"date": dt.date(2030, 1, 18)}, 0),
+        (True, {"date": dt.date(2030, 1, 20)}, 0),
+        (True, {"date": dt.date(2030, 1, 21), "whole_week": True}, 1),
+    ],
+)
+def test_only_a_later_last_day_counts_as_postponed(
+    week: bool, change: dict[str, Any], expected: int
+) -> None:
+    tasks = create_tasks()
+    task = tasks.create("Gestión", TOMORROW, whole_week=week)
+
+    assert tasks.move(task.id, **change).times_postponed == expected
+
+
+def test_postponements_add_up_and_completing_keeps_them() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Gestión", TODAY)
+
+    tasks.move(task.id, TOMORROW)
+    tasks.move(task.id, TODAY)
+    tasks.move(task.id, TOMORROW)
+
+    assert tasks.complete(task.id).times_postponed == 2
 
 
 @pytest.mark.parametrize("time", [None, dt.time(10)])

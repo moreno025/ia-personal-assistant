@@ -14,6 +14,9 @@ VALID = {
     "ANTHROPIC_API_KEY": "test-key",
     "CHAT_MODEL": "test-model",
     "TIME_ZONE": "Europe/Madrid",
+    "SUPABASE_URL": "https://project.example",
+    "SUPABASE_SECRET_KEY": "test-secret",
+    "USER_ID": "00000000-0000-4000-8000-00000000000a",
 }
 
 
@@ -39,6 +42,7 @@ def test_reads_the_values_from_the_file(tmp_path: Path) -> None:
     assert settings.anthropic_api_key.get_secret_value() == "test-key"
     assert settings.chat_model == "test-model"
     assert settings.time_zone == ZoneInfo("Europe/Madrid")
+    assert settings.supabase_url == "https://project.example"
 
 
 def test_default_file_does_not_depend_on_the_current_folder() -> None:
@@ -105,9 +109,43 @@ def test_key_is_hidden_when_printing_the_configuration(tmp_path: Path) -> None:
     settings = Settings(_env_file=write_env_file(tmp_path))
 
     assert "test-key" not in f"{settings!r} {settings}"
+    assert "test-secret" not in f"{settings!r} {settings}"
 
 
-def test_example_file_only_needs_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:55321", "http://localhost:55321", "https://a.example"]
+)
+def test_encrypted_or_local_address_is_accepted(url: str, tmp_path: Path) -> None:
+    settings = Settings(_env_file=write_env_file(tmp_path, SUPABASE_URL=url))
+
+    assert settings.supabase_url == url
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SUPABASE_URL", "http://example.com"),
+        ("SUPABASE_URL", "http://127.0.0.1.example.com"),
+        ("SUPABASE_URL", "http://127.0.0.1@example.com"),
+        ("SUPABASE_URL", "ftp://localhost"),
+        ("SUPABASE_URL", "project.example"),
+        ("SUPABASE_URL", "https://[broken"),
+        ("USER_ID", "someone"),
+    ],
+)
+def test_wrong_database_values_are_rejected_without_revealing_them(
+    variable: str, value: str, tmp_path: Path
+) -> None:
+    env_file = write_env_file(tmp_path, **{variable: value})
+
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=env_file)
+
+    assert variable.lower() in str(error.value)
+    assert value not in str(error.value)
+
+
+def test_example_file_only_needs_the_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     example = API_ROOT / ".env.example"
     lines = example.read_text(encoding="utf-8").splitlines()
     variables = {
@@ -117,11 +155,17 @@ def test_example_file_only_needs_the_key(monkeypatch: pytest.MonkeyPatch) -> Non
     }
 
     assert variables == set(Settings.model_fields)
-    with pytest.raises(ValidationError, match="anthropic_api_key"):
+    with pytest.raises(ValidationError) as error:
         Settings(_env_file=example)
+    assert {detail["loc"][0] for detail in error.value.errors()} == {
+        "anthropic_api_key",
+        "supabase_secret_key",
+    }
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
     settings = Settings(_env_file=example)
     assert settings.app_env == "development"
     assert settings.chat_model == "claude-sonnet-5-6"
     assert settings.time_zone == ZoneInfo("Europe/Madrid")
+    assert settings.supabase_url == "http://127.0.0.1:55321"

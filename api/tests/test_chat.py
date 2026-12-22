@@ -9,10 +9,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import INSTRUCTIONS, Chat, IncompleteReplyError, describe_dates
+from application.history import StoredMessage
 from application.model import (
+    AssistantMessage,
     ConversationItem,
+    DataUnavailableError,
+    Instructions,
     ModelReply,
     ModelUnavailableError,
     ReplyError,
@@ -21,8 +26,10 @@ from application.model import (
     ToolResults,
     UserMessage,
 )
+from application.storage import StorageUnavailableError
 from application.task_tools import TaskTools
 from application.tasks import Tasks
+from domain.task import Task
 
 MADRID = ZoneInfo("Europe/Madrid")
 NOW = dt.datetime(2030, 1, 15, 18, 5, tzinfo=MADRID)
@@ -51,16 +58,16 @@ class FakeModel:
     """Return the given replies in order and remember what it received."""
 
     def __init__(self, *replies: ModelReply | ReplyError) -> None:
-        self.received: list[tuple[str, list[ConversationItem]]] = []
+        self.received: list[tuple[Instructions, list[ConversationItem]]] = []
         self._replies = list(replies)
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:
-        assert len(tools) == 4
+        assert len(tools) == 5
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
@@ -78,8 +85,10 @@ def tasks() -> Tasks:
     return Tasks(MemoryTasks(), lambda: NOW)
 
 
-def create_chat(model: FakeModel, tasks: Tasks) -> Chat:
-    return Chat(model, TaskTools(tasks), lambda: NOW)
+def create_chat(
+    model: FakeModel, tasks: Tasks, history: MemoryHistory | None = None
+) -> Chat:
+    return Chat(model, TaskTools(tasks), history or MemoryHistory(), lambda: NOW)
 
 
 def titles(tasks: Tasks) -> list[str]:
@@ -93,7 +102,9 @@ def test_returns_the_reply_when_no_tool_is_needed(tasks: Tasks) -> None:
     assert len(model.received) == 1
 
 
-def test_each_message_is_sent_alone_with_the_instructions(tasks: Tasks) -> None:
+def test_previous_messages_are_sent_dated_and_without_their_tools(
+    tasks: Tasks,
+) -> None:
     model = FakeModel(asks_for(create()), finished(), finished())
     chat = create_chat(model, tasks)
 
@@ -101,8 +112,174 @@ def test_each_message_is_sent_alone_with_the_instructions(tasks: Tasks) -> None:
     chat.reply("¿Cómo me llamo?")
 
     instructions, conversation = model.received[-1]
-    assert instructions == f"{INSTRUCTIONS}\n{describe_dates(NOW)}"
-    assert conversation == [UserMessage("¿Cómo me llamo?")]
+    assert instructions == Instructions(INSTRUCTIONS, describe_dates(NOW))
+    assert conversation == [
+        UserMessage("[Tuesday 2030-01-15 18:05] Mañana tengo dentista a las 10"),
+        AssistantMessage("Hola, ¿qué tal?"),
+        UserMessage("¿Cómo me llamo?"),
+    ]
+
+
+def test_only_the_last_20_messages_are_sent(tasks: Tasks) -> None:
+    history = MemoryHistory()
+    for number in range(15):
+        history.add(
+            StoredMessage("user", f"P{number}", NOW),
+            StoredMessage("assistant", f"R{number}", NOW),
+        )
+    model = FakeModel(finished())
+
+    create_chat(model, tasks, history).reply("Hola")
+
+    conversation = model.received[0][1]
+    assert len(conversation) == 21
+    assert conversation[0] == UserMessage("[Tuesday 2030-01-15 18:05] P5")
+    assert conversation[-2:] == [AssistantMessage("R14"), UserMessage("Hola")]
+
+
+def test_previous_messages_have_the_date_of_the_user(tasks: Tasks) -> None:
+    history = MemoryHistory()
+    late_in_utc = dt.datetime(2030, 1, 13, 23, 30, tzinfo=dt.UTC)
+    history.add(
+        StoredMessage("user", "Mañana dentista", late_in_utc),
+        StoredMessage("assistant", "Vale", late_in_utc),
+    )
+    model = FakeModel(finished())
+
+    create_chat(model, tasks, history).reply("Hola")
+
+    assert model.received[0][1][0] == UserMessage(
+        "[Monday 2030-01-14 00:30] Mañana dentista"
+    )
+
+
+def test_answered_message_is_stored_with_all_its_tokens(tasks: Tasks) -> None:
+    history = MemoryHistory()
+    model = FakeModel(asks_for(create()), finished("Guardado"))
+
+    create_chat(model, tasks, history).reply("Mañana dentista a las 10")
+
+    assert history.recent(20) == [
+        StoredMessage("user", "Mañana dentista a las 10", NOW),
+        StoredMessage("assistant", "Guardado", NOW, 100, 40),
+    ]
+
+
+@pytest.mark.parametrize(
+    "failure", [ModelUnavailableError(), ModelReply("A medias", "incomplete", 1, 1)]
+)
+def test_failed_message_is_not_stored(
+    failure: ModelReply | ReplyError, tasks: Tasks
+) -> None:
+    history = MemoryHistory()
+
+    with pytest.raises(ReplyError):
+        create_chat(FakeModel(failure), tasks, history).reply("Hola")
+
+    assert history.recent(20) == []
+
+
+def deletion(task: Task) -> ToolCall:
+    return ToolCall("delete", "delete_task", {"task_id": task.id})
+
+
+def test_deletion_needs_the_next_message_even_after_a_restart(tasks: Tasks) -> None:
+    task = tasks.create("Dentista", TOMORROW)
+    history = MemoryHistory()
+    model = FakeModel(asks_for(deletion(task)), finished("¿La borro?"))
+    create_chat(model, tasks, history).reply("Borra el dentista")
+    assert titles(tasks) == ["Dentista"]
+
+    after_restart = FakeModel(asks_for(deletion(task)), finished("Borrada"))
+    create_chat(after_restart, tasks, history).reply("Sí")
+
+    assert task.id not in model.received[0][0].current
+    assert task.id in after_restart.received[0][0].current
+    assert after_restart.received[0][0].fixed == INSTRUCTIONS
+    assert titles(tasks) == []
+
+
+def test_deletion_expires_if_the_next_message_does_not_confirm_it(
+    tasks: Tasks,
+) -> None:
+    task = tasks.create("Dentista", TOMORROW)
+    model = FakeModel(
+        asks_for(deletion(task)),
+        finished("¿La borro?"),
+        finished("Hace sol"),
+        asks_for(deletion(task)),
+        finished("¿La borro?"),
+    )
+    chat = create_chat(model, tasks)
+
+    for message in ("Borra el dentista", "¿Qué tiempo hace?", "Sí, bórrala"):
+        chat.reply(message)
+
+    assert titles(tasks) == ["Dentista"]
+    assert model.last_results().results[0].is_error
+
+
+class BrokenTasks(MemoryTasks):
+    """Fail in one operation, as if the database had stopped."""
+
+    def __init__(self, broken: str) -> None:
+        super().__init__()
+        self._broken = broken
+
+    def save(self, task: Task) -> None:
+        if self._broken == "save":
+            raise StorageUnavailableError
+        super().save(task)
+
+    def between(self, start: dt.date, end: dt.date) -> list[Task]:
+        if self._broken == "between":
+            raise StorageUnavailableError
+        return super().between(start, end)
+
+
+@pytest.mark.parametrize(
+    ("broken", "call", "changes_saved"),
+    [("save", create(), True), ("between", view(), False)],
+)
+def test_storage_failure_in_a_tool_stops_and_tells_if_something_may_have_changed(
+    broken: str,
+    call: ToolCall,
+    changes_saved: bool,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    tasks = Tasks(BrokenTasks(broken), lambda: NOW)
+    model = FakeModel(asks_for(call), finished())
+    history = MemoryHistory()
+
+    with pytest.raises(DataUnavailableError) as error:
+        create_chat(model, tasks, history).reply("Mañana dentista")
+
+    assert error.value.changes_saved is changes_saved
+    assert len(model.received) == 1
+    assert history.recent(20) == []
+    assert f"name={call.name} ok=False" in caplog.text
+
+
+def test_model_is_not_called_if_the_history_cannot_be_read(tasks: Tasks) -> None:
+    class BrokenHistory(MemoryHistory):
+        def recent(self, limit: int) -> list[StoredMessage]:
+            raise StorageUnavailableError
+
+    model = FakeModel(finished())
+
+    with pytest.raises(DataUnavailableError) as error:
+        create_chat(model, tasks, BrokenHistory()).reply("Hola")
+
+    assert not error.value.changes_saved
+    assert model.received == []
+
+
+def test_instructions_match_what_the_assistant_can_do() -> None:
+    assert "cannot delete" not in INSTRUCTIONS
+    assert "do not remember" not in INSTRUCTIONS
+    assert "needs a confirmation" in INSTRUCTIONS
+    assert "answer to your last question" in INSTRUCTIONS
 
 
 def test_dates_include_now_and_the_next_14_days() -> None:
@@ -118,14 +295,17 @@ def test_date_changes_after_midnight_without_creating_the_chat_again(
     tasks: Tasks,
 ) -> None:
     model = FakeModel(finished(), finished())
-    times = iter([NOW, NOW + dt.timedelta(hours=6)])
-    chat = Chat(model, TaskTools(tasks), lambda: next(times))
+    now = NOW
+    chat = Chat(model, TaskTools(tasks), MemoryHistory(), lambda: now)
 
     chat.reply("Hola")
+    now += dt.timedelta(hours=6)
     chat.reply("Hola")
 
-    assert "Now it is Tuesday 2030-01-15" in model.received[0][0]
-    assert "Now it is Wednesday 2030-01-16, 00:05" in model.received[1][0]
+    first, second = (instructions for instructions, _ in model.received)
+    assert "Now it is Tuesday 2030-01-15" in first.current
+    assert "Now it is Wednesday 2030-01-16, 00:05" in second.current
+    assert first.fixed == second.fixed
 
 
 def test_runs_the_tool_and_returns_only_the_final_text(tasks: Tasks) -> None:
@@ -201,13 +381,17 @@ def test_unfinished_reply_runs_nothing_but_its_tokens_are_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO)
-    model = FakeModel(ModelReply(text, outcome, 50, 20, (create(),)))
+    unfinished = ModelReply(
+        text, outcome, 50, 20, (create(),), cache_read_tokens=30, cache_write_tokens=5
+    )
+    model = FakeModel(unfinished)
 
     with pytest.raises(IncompleteReplyError):
         create_chat(model, tasks).reply("Hola")
 
     assert titles(tasks) == []
     assert "input_tokens=50 output_tokens=20" in caplog.text
+    assert "cache_read_tokens=30 cache_write_tokens=5" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -239,7 +423,12 @@ def test_log_has_tools_and_tokens_but_nothing_private(
         finished("respuesta privada"),
     )
 
-    create_chat(model, tasks).reply("mensaje privado")
+    history = MemoryHistory()
+    history.add(
+        StoredMessage("user", "pregunta privada", NOW),
+        StoredMessage("assistant", "contestación privada", NOW),
+    )
+    create_chat(model, tasks, history).reply("mensaje privado")
 
     assert "input_tokens=50 output_tokens=20" in caplog.text
     assert "name=create_task ok=True" in caplog.text

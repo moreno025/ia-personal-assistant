@@ -5,13 +5,17 @@ import logging
 
 from adapters.inbound.http import create_app
 from adapters.outbound.anthropic_model import AnthropicModel
-from adapters.outbound.memory_tasks import MemoryTasks
+from adapters.outbound.supabase_client import create_supabase_client
+from adapters.outbound.supabase_history import SupabaseHistory
+from adapters.outbound.supabase_tasks import SupabaseTasks
 from application.chat import Chat
 from application.task_tools import TaskTools
 from application.tasks import Tasks
 from config import Settings
 
 logging.basicConfig(level=logging.INFO)
+# It logs the address of every request, with the user and the dates as filters.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 settings = Settings()
 
@@ -25,7 +29,13 @@ model = AnthropicModel(
     api_key=settings.anthropic_api_key.get_secret_value(),
     model=settings.chat_model,
 )
-tools = TaskTools(Tasks(MemoryTasks(), now))
+supabase = create_supabase_client(
+    url=settings.supabase_url,
+    secret_key=settings.supabase_secret_key.get_secret_value(),
+)
+tools = TaskTools(Tasks(SupabaseTasks(supabase, settings.user_id), now))
+history = SupabaseHistory(supabase, settings.user_id)
 app = create_app(
-    docs_enabled=settings.app_env == "development", chat=Chat(model, tools, now)
+    docs_enabled=settings.app_env == "development",
+    chat=Chat(model, tools, history, now),
 )

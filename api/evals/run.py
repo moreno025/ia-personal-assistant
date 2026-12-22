@@ -12,11 +12,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from adapters.outbound.anthropic_model import AnthropicModel
+from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import Chat
+from application.history import StoredMessage
 from application.model import (
     ChatModel,
     ConversationItem,
+    Instructions,
     ModelReply,
     ReplyError,
     ToolDefinition,
@@ -25,7 +28,7 @@ from application.task_tools import TaskTools
 from application.tasks import Tasks
 from config import Settings
 from domain.task import Task
-from evals.cases import CASES, NOW, Case, Expected
+from evals.cases import CASES, NOW, PREVIOUS, Case, Expected
 
 PARALLEL_CASES = 5
 
@@ -39,7 +42,7 @@ class RecordingModel:
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:
@@ -65,6 +68,8 @@ class CaseResult:
     tools: tuple[str, ...]
     requests: int
     input_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
     output_tokens: int
 
 
@@ -74,7 +79,17 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     for task in case.existing:
         repository.save(task)
     recorder = RecordingModel(model)
-    chat = Chat(recorder, TaskTools(Tasks(repository, lambda: NOW)), lambda: NOW)
+    history = MemoryHistory()
+    if case.previous:
+        question, answer = case.previous
+        history.add(
+            StoredMessage("user", question, PREVIOUS),
+            StoredMessage(
+                "assistant", answer, PREVIOUS, deletion_requests=case.deletion_requests
+            ),
+        )
+    tools = TaskTools(Tasks(repository, lambda: NOW))
+    chat = Chat(recorder, tools, history, lambda: NOW)
 
     problems = []
     try:
@@ -83,9 +98,9 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
         reply = ""
         problems.append(f"no reply: {type(error).__name__}")
 
-    tools = tuple(call.name for r in recorder.replies for call in r.tool_calls)
+    used = tuple(call.name for r in recorder.replies for call in r.tool_calls)
     problems += compare(case.expected, repository.all())
-    if case.tool and case.tool not in tools:
+    if case.tool and case.tool not in used:
         problems.append(f"{case.tool} was not used")
     if case.asks is not None and case.asks != ("?" in reply):
         problems.append("a question is missing" if case.asks else "it asks something")
@@ -93,9 +108,11 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
         case=case,
         problems=tuple(problems),
         reply=reply,
-        tools=tools,
+        tools=used,
         requests=len(recorder.replies),
         input_tokens=sum(r.input_tokens for r in recorder.replies),
+        cache_read_tokens=sum(r.cache_read_tokens for r in recorder.replies),
+        cache_write_tokens=sum(r.cache_write_tokens for r in recorder.replies),
         output_tokens=sum(r.output_tokens for r in recorder.replies),
     )
 
@@ -147,7 +164,9 @@ def run_all(model: ChatModel, repeat: int = 1, only: str | None = None) -> int:
     print(f"\n{len(results) - failed} passed, {failed} failed")
     print(
         f"{sum(r.requests for r in results)} requests, "
-        f"{sum(r.input_tokens for r in results)} input tokens, "
+        f"{sum(r.input_tokens for r in results)} input tokens "
+        f"({sum(r.cache_read_tokens for r in results)} read from the cache, "
+        f"{sum(r.cache_write_tokens for r in results)} written to it), "
         f"{sum(r.output_tokens for r in results)} output tokens"
     )
     return 1 if failed else 0

@@ -8,11 +8,14 @@ import pytest
 
 from application.model import (
     ConversationItem,
+    Instructions,
     ModelReply,
     ModelUnavailableError,
     ToolCall,
     ToolDefinition,
+    UserMessage,
 )
+from domain.task import Task
 from evals import run
 from evals.cases import CASES, WEDNESDAY, Case, Expected
 
@@ -28,7 +31,7 @@ class FakeModel:
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:
@@ -44,12 +47,27 @@ class FakeModel:
         return ModelReply("Hecho", "finished", 10, 2)
 
 
+class DeletingModel:
+    """Ask to delete a task once and then reply."""
+
+    def generate(
+        self,
+        instructions: Instructions,
+        tools: Sequence[ToolDefinition],
+        conversation: Sequence[ConversationItem],
+    ) -> ModelReply:
+        if isinstance(conversation[-1], UserMessage):
+            call = ToolCall("call", "delete_task", {"task_id": "t1"})
+            return ModelReply("", "tools", 10, 2, (call,))
+        return ModelReply("Hecho", "finished", 10, 2)
+
+
 class BrokenModel:
     """Fail as if the provider were not available."""
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:
@@ -75,6 +93,23 @@ def test_different_result_explains_what_is_missing_and_unexpected() -> None:
 def test_unwanted_change_fails() -> None:
     assert run.run_case(NO_CHANGES, FakeModel()).problems == ()
     assert run.run_case(NO_CHANGES, FakeModel(title="Leche")).problems
+
+
+def test_deletion_only_works_when_it_was_asked_before() -> None:
+    dentist = Task("t1", "Dentista", WEDNESDAY)
+    not_asked = Case("case", "Sí", (), existing=(dentist,))
+    asked = Case(
+        "case",
+        "Sí",
+        (),
+        existing=(dentist,),
+        previous=("Borra el dentista", "¿Lo borro?"),
+        deletion_requests=("t1",),
+    )
+
+    [problem] = run.run_case(not_asked, DeletingModel()).problems
+    assert problem.startswith("unexpected: ")
+    assert run.run_case(asked, DeletingModel()).problems == ()
 
 
 def test_provider_error_and_unused_tool_fail() -> None:

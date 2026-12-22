@@ -6,6 +6,14 @@ from typing import Any, Literal, Protocol
 
 
 @dataclass(frozen=True)
+class Instructions:
+    """What the model must follow. The fixed part is the same in every request."""
+
+    fixed: str
+    current: str
+
+
+@dataclass(frozen=True)
 class ToolDefinition:
     """What the model knows about a tool."""
 
@@ -41,6 +49,13 @@ class UserMessage:
 
 
 @dataclass(frozen=True)
+class AssistantMessage:
+    """A reply to a previous message, only with its text."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class ToolResults:
     """The results of all the calls of one reply, together."""
 
@@ -52,7 +67,8 @@ class ModelReply:
     """What a model returns.
 
     The outcome is `tools` if it waits for the results of its calls, and
-    `incomplete` if it refused or was cut off. `provider_content` is the original
+    `incomplete` if it refused or was cut off. The input tokens are the total, also
+    those read from the cache or written to it. `provider_content` is the original
     response: only the adapter that created it can read it.
     """
 
@@ -62,15 +78,21 @@ class ModelReply:
     output_tokens: int
     tool_calls: tuple[ToolCall, ...] = ()
     provider_content: object = None
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
 
-ConversationItem = UserMessage | ModelReply | ToolResults
+ConversationItem = UserMessage | AssistantMessage | ModelReply | ToolResults
 
 
 class ReplyError(Exception):
     """There is no reply. `changes_saved` tells if a tool changed data before."""
 
     changes_saved = False
+
+
+class DataUnavailableError(ReplyError):
+    """The tasks or the conversation could not be read or saved."""
 
 
 class ModelUnavailableError(ReplyError):
@@ -82,7 +104,7 @@ class ChatModel(Protocol):
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:

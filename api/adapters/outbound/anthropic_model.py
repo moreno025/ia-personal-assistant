@@ -8,7 +8,9 @@ from anthropic import Anthropic, APIError, APIStatusError, DefaultHttpxClient
 from anthropic.types import ContentBlockParam, MessageParam, ToolParam
 
 from application.model import (
+    AssistantMessage,
     ConversationItem,
+    Instructions,
     ModelReply,
     ModelUnavailableError,
     ToolCall,
@@ -46,7 +48,7 @@ class AnthropicModel:
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:
@@ -56,7 +58,17 @@ class AnthropicModel:
                 model=self._model,
                 max_tokens=MAX_TOKENS,
                 output_config={"effort": "low"},
-                system=instructions,
+                # The first mark covers the tools and the fixed text, and lasts between
+                # messages. The second one covers the conversation of this message.
+                system=[
+                    {
+                        "type": "text",
+                        "text": instructions.fixed,
+                        "cache_control": {"type": "ephemeral"},
+                    },
+                    {"type": "text", "text": instructions.current},
+                ],
+                cache_control={"type": "ephemeral"},
                 tools=[_tool_param(tool) for tool in tools],
                 messages=[_message_param(item) for item in conversation],
             )
@@ -76,13 +88,18 @@ class AnthropicModel:
             raise ModelUnavailableError from error
 
         outcome = _outcome(response.stop_reason)
+        usage = response.usage
+        cache_read = usage.cache_read_input_tokens or 0
+        cache_write = usage.cache_creation_input_tokens or 0
         return ModelReply(
             text="".join(
                 block.text for block in response.content if block.type == "text"
             ),
             outcome=outcome,
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
+            input_tokens=usage.input_tokens + cache_read + cache_write,
+            output_tokens=usage.output_tokens,
+            cache_read_tokens=cache_read,
+            cache_write_tokens=cache_write,
             # The calls of an unfinished response can be cut off.
             tool_calls=tuple(
                 ToolCall(block.id, block.name, block.input)
@@ -114,6 +131,8 @@ def _message_param(item: ConversationItem) -> MessageParam:
     match item:
         case UserMessage():
             return {"role": "user", "content": item.text}
+        case AssistantMessage():
+            return {"role": "assistant", "content": item.text}
         case ModelReply():
             # The provider requires its own response back without changes.
             content = cast(Iterable[ContentBlockParam], item.provider_content)

@@ -26,7 +26,15 @@ def forbidden_imports(layer: str, source: str) -> set[str]:
     if layer == "domain":
         return packages - sys.stdlib_module_names - {"domain"}
     if layer == "application":
-        return packages & {"adapters", "config", "main", "anthropic", "fastapi"}
+        return packages & {
+            "adapters",
+            "config",
+            "main",
+            "anthropic",
+            "fastapi",
+            "httpx",
+            "postgrest",
+        }
     raise ValueError(f"Unknown layer: {layer}")
 
 
@@ -56,6 +64,7 @@ def test_layer_respects_its_boundaries(layer: str) -> None:
         ("application", "from config import Settings", {"config"}),
         ("application", "from anthropic import Anthropic", {"anthropic"}),
         ("application", "from fastapi import FastAPI", {"fastapi"}),
+        ("application", "from postgrest import APIError", {"postgrest"}),
     ],
 )
 def test_forbidden_imports_are_detected(

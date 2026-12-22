@@ -1,4 +1,4 @@
-"""Outbound adapter: tasks kept in memory, lost when the API stops."""
+"""Outbound adapter: tasks kept in memory, for tests and evals."""
 
 import datetime as dt
 
@@ -18,6 +18,10 @@ class MemoryTasks:
     def get(self, task_id: str) -> Task | None:
         """Return the task, or None if it does not exist."""
         return self._tasks.get(task_id)
+
+    def delete(self, task_id: str) -> None:
+        """Delete the task, if it exists."""
+        self._tasks.pop(task_id, None)
 
     def between(self, start: dt.date, end: dt.date) -> list[Task]:
         """Return the tasks that share a day with the range, in any order."""

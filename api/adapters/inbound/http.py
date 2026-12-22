@@ -4,7 +4,11 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from application.chat import Chat, IncompleteReplyError
-from application.model import ModelUnavailableError, ReplyError
+from application.model import (
+    DataUnavailableError,
+    ModelUnavailableError,
+    ReplyError,
+)
 
 
 class ChatRequest(BaseModel):
@@ -45,7 +49,7 @@ def create_app(docs_enabled: bool, chat: Chat) -> FastAPI:
     def send_message(request: ChatRequest) -> ChatResponse:
         try:
             return ChatResponse(reply=chat.reply(request.message))
-        except ModelUnavailableError as error:
+        except (ModelUnavailableError, DataUnavailableError) as error:
             raise _http_error(503, "The assistant is not available", error) from error
         except IncompleteReplyError as error:
             raise _http_error(502, "The assistant could not finish", error) from error

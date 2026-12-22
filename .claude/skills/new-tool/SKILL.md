@@ -10,7 +10,7 @@ A tool only translates between the model and a use case. Example to follow: `Com
 ## 1. Before writing code
 
 - Check that the tool is in the table of `docs/requirements.md` and in the specs of the active OpenSpec change. If it is not, propose it first.
-- Decide whether it needs confirmation. It does if it cannot be undone or if it is an idea of the assistant.
+- Decide whether it needs confirmation. It does if it cannot be undone or if it is an idea of the assistant. The code enforces it, as in `DeleteTask`: only the next message of the user can confirm.
 
 ## 2. Use case
 
@@ -32,7 +32,7 @@ A tool that does not manage tasks needs its own module and context. Generalize `
 
 ## 4. Instructions
 
-Change `INSTRUCTIONS` in `api/application/chat.py` only for behavior that affects several tools or the replies. Remove what is no longer true, such as "You cannot delete tasks yet".
+Change `INSTRUCTIONS` in `api/application/chat.py` only for behavior that affects several tools or the replies. Remove what is no longer true.
 
 ## 5. Tests, without cost
 

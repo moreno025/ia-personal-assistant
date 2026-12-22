@@ -18,3 +18,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # --locked fails if uv.lock does not match pyproject.toml.
       - run: uv run --locked --project api python scripts/check.py
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: npx --yes supabase@3.7.0 start
+      - run: uv run --locked --project api python scripts/check.py --database

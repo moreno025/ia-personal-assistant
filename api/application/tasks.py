@@ -26,6 +26,10 @@ class TaskRepository(Protocol):
         """Return the task, or None if it does not exist."""
         ...
 
+    def delete(self, task_id: str) -> None:
+        """Delete the task, if it exists."""
+        ...
+
     def between(self, start: dt.date, end: dt.date) -> list[Task]:
         """Return the tasks that share a day with the range, in any order."""
         ...
@@ -101,7 +105,7 @@ class Tasks:
         With `whole_week`, leave the task for any day of the week of that date.
         Raise TaskNotFoundError or InvalidTaskError if it is not possible.
         """
-        task = self._find(task_id)
+        task = self.find(task_id)
         if task.status is TaskStatus.DONE:
             raise InvalidTaskError("The task is already done")
         if date is None and time is None and not whole_week:
@@ -113,16 +117,25 @@ class Tasks:
             whole_week=whole_week or (task.whole_week and date is None),
         )
         self._reject_past(moved)
+        if moved.last_day > task.last_day:
+            moved = replace(moved, times_postponed=task.times_postponed + 1)
         self._repository.save(moved)
         return moved
 
     def complete(self, task_id: str) -> Task:
         """Mark a task as done, or raise TaskNotFoundError."""
-        done = replace(self._find(task_id), status=TaskStatus.DONE)
+        done = replace(self.find(task_id), status=TaskStatus.DONE)
         self._repository.save(done)
         return done
 
-    def _find(self, task_id: str) -> Task:
+    def delete(self, task_id: str) -> Task:
+        """Delete a task permanently and return it, or raise TaskNotFoundError."""
+        task = self.find(task_id)
+        self._repository.delete(task_id)
+        return task
+
+    def find(self, task_id: str) -> Task:
+        """Return a task, or raise TaskNotFoundError."""
         task = self._repository.get(task_id)
         if task is None:
             raise TaskNotFoundError("There is no task with that id")

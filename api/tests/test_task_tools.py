@@ -10,6 +10,7 @@ from adapters.outbound.memory_tasks import MemoryTasks
 from application.model import ToolCall, ToolResult
 from application.task_tools import TaskTools
 from application.tasks import Tasks
+from domain.task import Task
 
 NOW = dt.datetime(2030, 1, 15, 18, 0, tzinfo=dt.UTC)
 DENTIST = {
@@ -107,7 +108,8 @@ def test_task_is_found_moved_and_completed(tools: TaskTools) -> None:
         ("create_task", {"title": "Dentista"}, "date: "),
         ("create_task", "Dentista", "arguments: "),
         ("complete_task", {"task_id": "unknown"}, "no task with that id"),
-        ("delete_task", {"task_id": "1"}, "does not exist"),
+        ("delete_task", {"task_id": "unknown"}, "no task with that id"),
+        ("invented", {"task_id": "1"}, "does not exist"),
     ],
 )
 def test_error_explains_the_reason_and_changes_nothing(
@@ -127,6 +129,7 @@ def test_every_tool_is_described(tools: TaskTools) -> None:
         "view_agenda",
         "move_task",
         "complete_task",
+        "delete_task",
     ]
     for tool in tools.definitions:
         assert tool.description
@@ -179,3 +182,58 @@ def test_other_weeks_are_not_compared(tools: TaskTools) -> None:
     result = run(tools, "create_task", DENTIST | {"date": "2030-01-21"})
 
     assert not result.is_error
+
+
+def delete(task: Task, call_id: str = "call_1") -> ToolCall:
+    return ToolCall(call_id, "delete_task", {"task_id": task.id})
+
+
+def test_first_deletion_only_asks_even_if_it_is_repeated() -> None:
+    tasks = Tasks(MemoryTasks(), now=lambda: NOW)
+    task = tasks.create("Dentista", None)
+    session = TaskTools(tasks).start()
+
+    results = [session.run(delete(task))]
+    session.results_sent()
+    results.append(session.run(delete(task)))
+
+    for result in results:
+        assert result.is_error
+        assert not result.data_changed
+        assert "Nothing was changed" in result.content
+        assert "Dentista" in result.content
+    assert session.deletion_requests == (task.id,)
+    assert tasks.find(task.id) == task
+
+
+def test_confirmed_tasks_are_deleted_and_nothing_else() -> None:
+    tasks = Tasks(MemoryTasks(), now=lambda: NOW)
+    dentist, bread, milk = (
+        tasks.create(title, None) for title in ("Dentista", "Pan", "Leche")
+    )
+    session = TaskTools(tasks).start(confirmable=[dentist.id, bread.id])
+
+    results = [session.run(delete(task)) for task in (dentist, bread, milk)]
+
+    assert [result.is_error for result in results] == [False, False, True]
+    assert [result.data_changed for result in results] == [True, True, False]
+    assert json.loads(results[0].content)["deleted"]["title"] == "Dentista"
+    assert tasks.agenda(NOW.date(), NOW.date()) == [milk]
+    assert session.deletion_requests == (milk.id,)
+
+
+def test_waiting_tasks_are_described_unless_they_no_longer_exist() -> None:
+    tasks = Tasks(MemoryTasks(), now=lambda: NOW)
+    task = tasks.create("Dentista", None)
+    tools = TaskTools(tasks)
+    session = tools.start(confirmable=[task.id, "gone"])
+
+    assert task.id in session.describe_confirmable()
+    assert "gone" not in session.describe_confirmable()
+    assert tools.start().describe_confirmable() == ""
+    assert tools.start(confirmable=["gone"]).describe_confirmable() == ""
+
+    tasks.delete(task.id)
+    result = session.run(delete(task))
+    assert result.is_error
+    assert "no task with that id" in result.content

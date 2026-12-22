@@ -1,17 +1,23 @@
 """Test that the entry point connects the configuration and the application."""
 
 import datetime as dt
+import logging
 import runpy
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from adapters.outbound import supabase_client
+from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_tasks import MemoryTasks
 from application.model import (
     ConversationItem,
+    Instructions,
     ModelReply,
     ToolCall,
     ToolDefinition,
@@ -20,6 +26,7 @@ from application.model import (
 )
 from config import Settings
 
+USER_ID = "00000000-0000-4000-8000-00000000000a"
 MAIN = Path(__file__).resolve().parent.parent / "main.py"
 
 
@@ -31,6 +38,29 @@ def configuration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setenv("CHAT_MODEL", "test-model")
     monkeypatch.setenv("TIME_ZONE", "Europe/Madrid")
+    monkeypatch.setenv("SUPABASE_URL", "https://project.example")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
+    monkeypatch.setenv("USER_ID", USER_ID)
+
+
+@pytest.fixture
+def memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace Supabase, which is not available in these tests."""
+    tasks, history = MemoryTasks(), MemoryHistory()
+    package = "adapters.outbound"
+    monkeypatch.setattr(f"{package}.supabase_tasks.SupabaseTasks", lambda *_: tasks)
+    monkeypatch.setattr(
+        f"{package}.supabase_history.SupabaseHistory", lambda *_: history
+    )
+
+
+@pytest.fixture
+def log_levels() -> Iterator[None]:
+    """Restore the level that main.py changes."""
+    level = logging.getLogger("httpx").level
+    logging.getLogger("httpx").setLevel(logging.NOTSET)
+    yield
+    logging.getLogger("httpx").setLevel(level)
 
 
 @pytest.mark.parametrize(
@@ -48,6 +78,7 @@ def test_documentation_depends_on_the_environment(
 
 
 def test_chat_uses_the_configured_key_and_model(
+    memory: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeModel:
@@ -56,7 +87,7 @@ def test_chat_uses_the_configured_key_and_model(
 
         def generate(
             self,
-            instructions: str,
+            instructions: Instructions,
             tools: Sequence[ToolDefinition],
             conversation: Sequence[ConversationItem],
         ) -> ModelReply:
@@ -71,6 +102,7 @@ def test_chat_uses_the_configured_key_and_model(
 
 
 def test_a_task_created_in_a_message_appears_in_the_next_one(
+    memory: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tomorrow = dt.datetime.now(ZoneInfo("Europe/Madrid")).date() + dt.timedelta(days=1)
@@ -91,7 +123,7 @@ def test_a_task_created_in_a_message_appears_in_the_next_one(
 
         def generate(
             self,
-            instructions: str,
+            instructions: Instructions,
             tools: Sequence[ToolDefinition],
             conversation: Sequence[ConversationItem],
         ) -> ModelReply:
@@ -110,8 +142,64 @@ def test_a_task_created_in_a_message_appears_in_the_next_one(
     assert "Dentista" in response.json()["reply"]
 
 
+@pytest.mark.parametrize("status", [201, 400])
+def test_log_has_nothing_private_when_using_supabase(
+    status: int,
+    log_levels: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json=[], request=request)
+        body = {"code": "23514", "message": request.content.decode()}
+        return httpx.Response(status, json=body, request=request)
+
+    class FakeModel:
+        def __init__(self, api_key: str, model: str) -> None:
+            pass
+
+        def generate(
+            self,
+            instructions: Instructions,
+            tools: Sequence[ToolDefinition],
+            conversation: Sequence[ConversationItem],
+        ) -> ModelReply:
+            return ModelReply("respuesta privada", "finished", 1, 1)
+
+    create = supabase_client.create_supabase_client
+    monkeypatch.setattr(
+        supabase_client,
+        "create_supabase_client",
+        lambda url, secret_key: create(url, secret_key, httpx.MockTransport(handler)),
+    )
+    monkeypatch.setattr("adapters.outbound.anthropic_model.AnthropicModel", FakeModel)
+    caplog.set_level(logging.INFO)
+    client = TestClient(runpy.run_path(str(MAIN))["app"])
+
+    response = client.post("/chat", json={"message": "mensaje privado"})
+
+    assert response.status_code == (200 if status == 201 else 503)
+    assert [request.method for request in requests] == ["GET", "POST"]
+    assert "Model reply" in caplog.text
+    for private in ("privad", USER_ID, "project.example", "test-secret"):
+        assert private not in caplog.text
+
+
 @pytest.mark.parametrize(
-    "variable", ["APP_ENV", "ANTHROPIC_API_KEY", "CHAT_MODEL", "TIME_ZONE"]
+    "variable",
+    [
+        "APP_ENV",
+        "ANTHROPIC_API_KEY",
+        "CHAT_MODEL",
+        "TIME_ZONE",
+        "SUPABASE_URL",
+        "SUPABASE_SECRET_KEY",
+        "USER_ID",
+    ],
 )
 def test_does_not_start_without_configuration(
     variable: str, monkeypatch: pytest.MonkeyPatch

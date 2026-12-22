@@ -6,17 +6,21 @@ from collections.abc import Sequence
 import pytest
 from fastapi.testclient import TestClient
 
-from adapters.inbound.http import create_app
+from adapters.inbound.http import CHANGES_SAVED, create_app
+from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import Chat
+from application.history import StoredMessage
 from application.model import (
     ConversationItem,
+    Instructions,
     ModelReply,
     ModelUnavailableError,
     ToolCall,
     ToolDefinition,
     UserMessage,
 )
+from application.storage import StorageUnavailableError
 from application.task_tools import TaskTools
 from application.tasks import Tasks
 
@@ -51,7 +55,7 @@ class FakeModel:
 
     def generate(
         self,
-        instructions: str,
+        instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
     ) -> ModelReply:
@@ -65,11 +69,29 @@ class FakeModel:
         return ModelReply("Hola, ¿qué tal?", "finished", 50, 20)
 
 
+class BrokenHistory(MemoryHistory):
+    """Fail when reading or when saving."""
+
+    def __init__(self, fails_reading: bool) -> None:
+        super().__init__()
+        self._fails_reading = fails_reading
+
+    def recent(self, limit: int) -> list[StoredMessage]:
+        if self._fails_reading:
+            raise StorageUnavailableError("private cause")
+        return super().recent(limit)
+
+    def add(self, question: StoredMessage, reply: StoredMessage) -> None:
+        raise StorageUnavailableError("private cause")
+
+
 def create_client(
-    model: FakeModel | None = None, docs_enabled: bool = False
+    model: FakeModel | None = None,
+    docs_enabled: bool = False,
+    history: MemoryHistory | None = None,
 ) -> TestClient:
     tools = TaskTools(Tasks(MemoryTasks(), lambda: NOW))
-    chat = Chat(model or FakeModel(), tools, lambda: NOW)
+    chat = Chat(model or FakeModel(), tools, history or MemoryHistory(), lambda: NOW)
     return TestClient(create_app(docs_enabled=docs_enabled, chat=chat))
 
 
@@ -128,6 +150,25 @@ def test_chat_errors_tell_if_changes_were_saved(
 
     assert response.status_code == status
     assert detail in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("fails_reading", "call", "detail"),
+    [
+        (True, CREATE, "The assistant is not available"),
+        (False, None, "The assistant is not available"),
+        (False, CREATE, CHANGES_SAVED),
+    ],
+)
+def test_unavailable_data_is_a_503_without_the_cause(
+    fails_reading: bool, call: ToolCall | None, detail: str
+) -> None:
+    client = create_client(FakeModel(call=call), history=BrokenHistory(fails_reading))
+
+    response = client.post("/chat", json={"message": "Hola"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": detail}
 
 
 @pytest.mark.parametrize(

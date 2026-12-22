@@ -33,6 +33,7 @@ class Task:
     duration_minutes: int | None = None
     whole_week: bool = False
     status: TaskStatus = TaskStatus.PENDING
+    times_postponed: int = 0
 
     def __post_init__(self) -> None:
         # A frozen dataclass does not allow self.title = ...

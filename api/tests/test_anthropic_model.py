@@ -11,6 +11,8 @@ from anthropic import DefaultHttpxClient
 
 from adapters.outbound.anthropic_model import AnthropicModel
 from application.model import (
+    AssistantMessage,
+    Instructions,
     ModelUnavailableError,
     ToolCall,
     ToolDefinition,
@@ -20,6 +22,7 @@ from application.model import (
 )
 
 KEY = "test-key-that-must-stay-private"
+BRIEF = Instructions("Sé breve", "Hoy es martes")
 HELLO = [UserMessage("Hola")]
 TOOL = ToolDefinition("create_task", "Save a task", {"type": "object"})
 THINKING = {"type": "thinking", "thinking": "", "signature": "signed-by-provider"}
@@ -46,7 +49,9 @@ def create_model(handler: Handler) -> AnthropicModel:
 
 
 def success(
-    stop_reason: str = "end_turn", content: list[dict[str, Any]] | None = None
+    stop_reason: str = "end_turn",
+    content: list[dict[str, Any]] | None = None,
+    **cache: int,
 ) -> httpx2.Response:
     return httpx2.Response(
         200,
@@ -63,7 +68,7 @@ def success(
             ],
             "stop_reason": stop_reason,
             "stop_sequence": None,
-            "usage": {"input_tokens": 50, "output_tokens": 20},
+            "usage": {"input_tokens": 50, "output_tokens": 20} | cache,
         },
     )
 
@@ -86,7 +91,7 @@ def test_sends_the_request_with_its_limits_to_the_official_address(
         requests.append(request)
         return success()
 
-    create_model(handler).generate("Sé breve", [], HELLO)
+    create_model(handler).generate(BRIEF, [], HELLO)
 
     [request] = requests
     assert request.url == "https://api.anthropic.com/v1/messages"
@@ -94,24 +99,80 @@ def test_sends_the_request_with_its_limits_to_the_official_address(
         "model": "test-model",
         "max_tokens": 4096,
         "output_config": {"effort": "low"},
-        "system": "Sé breve",
+        "system": [
+            {
+                "type": "text",
+                "text": "Sé breve",
+                "cache_control": {"type": "ephemeral"},
+            },
+            {"type": "text", "text": "Hoy es martes"},
+        ],
+        "cache_control": {"type": "ephemeral"},
         "tools": [],
         "messages": [{"role": "user", "content": "Hola"}],
     }
 
 
 def test_returns_only_the_text_and_the_tokens() -> None:
-    reply = create_model(lambda _: success()).generate("Sé breve", [], HELLO)
+    reply = create_model(lambda _: success()).generate(BRIEF, [], HELLO)
 
     assert (reply.text, reply.outcome) == ("Hola, ¿qué tal?", "finished")
     assert (reply.input_tokens, reply.output_tokens) == (50, 20)
     assert reply.tool_calls == ()
 
 
+def test_input_tokens_include_those_of_the_cache() -> None:
+    model = create_model(
+        lambda _: success(cache_read_input_tokens=2000, cache_creation_input_tokens=300)
+    )
+
+    reply = model.generate(BRIEF, [], HELLO)
+
+    assert reply.input_tokens == 2350
+    assert (reply.cache_read_tokens, reply.cache_write_tokens) == (2000, 300)
+
+
+def test_tools_and_fixed_text_are_the_same_at_another_time() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return success()
+
+    model = create_model(handler)
+    for now in ("Son las 10:00", "Son las 10:01"):
+        model.generate(Instructions("Sé breve", now), [TOOL], HELLO)
+
+    first, second = bodies
+    assert first["tools"] == second["tools"]
+    assert first["system"][0] == second["system"][0]
+    assert first["system"][1] != second["system"][1]
+
+
+def test_previous_messages_are_sent_as_text_before_the_new_one() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return success()
+
+    create_model(handler).generate(
+        BRIEF,
+        [TOOL],
+        [UserMessage("Mañana dentista"), AssistantMessage("¿A qué hora?"), *HELLO],
+    )
+
+    assert bodies[0]["messages"] == [
+        {"role": "user", "content": "Mañana dentista"},
+        {"role": "assistant", "content": "¿A qué hora?"},
+        {"role": "user", "content": "Hola"},
+    ]
+
+
 def test_asks_for_tools_only_when_the_stop_reason_says_so() -> None:
     model = create_model(lambda _: success("tool_use", CALLS))
 
-    reply = model.generate("Sé breve", [TOOL], HELLO)
+    reply = model.generate(BRIEF, [TOOL], HELLO)
 
     assert reply.outcome == "tools"
     assert reply.tool_calls == (
@@ -129,7 +190,7 @@ def test_any_other_stop_is_incomplete_and_its_calls_are_ignored(
 ) -> None:
     model = create_model(lambda _: success(stop_reason, CALLS))
 
-    reply = model.generate("Sé breve", [TOOL], HELLO)
+    reply = model.generate(BRIEF, [TOOL], HELLO)
 
     assert reply.outcome == "incomplete"
     assert reply.tool_calls == ()
@@ -143,14 +204,14 @@ def test_second_request_returns_the_response_unchanged_with_all_the_results() ->
         return success("tool_use", CALLS) if len(requests) == 1 else success()
 
     model = create_model(handler)
-    reply = model.generate("Sé breve", [TOOL], HELLO)
+    reply = model.generate(BRIEF, [TOOL], HELLO)
     results = ToolResults(
         (
             ToolResult("call_1", "saved", data_changed=True),
             ToolResult("call_2", "failed", is_error=True),
         )
     )
-    model.generate("Sé breve", [TOOL], [*HELLO, reply, results])
+    model.generate(BRIEF, [TOOL], [*HELLO, reply, results])
 
     body = json.loads(requests[1].content)
     assert body["tools"] == [
@@ -198,7 +259,7 @@ def test_rejected_request_is_logged_without_the_key(
     model = create_model(lambda _: failure(status, kind, message))
 
     with pytest.raises(ModelUnavailableError):
-        model.generate("Sé breve", [], [UserMessage("mensaje privado")])
+        model.generate(BRIEF, [], [UserMessage("mensaje privado")])
 
     assert f"status={status} type={kind} request_id=req_1" in caplog.text
     assert message in caplog.text
@@ -214,7 +275,7 @@ def test_connection_problems_make_the_model_unavailable(
         raise error("failed", request=request)
 
     with pytest.raises(ModelUnavailableError):
-        create_model(handler).generate("Sé breve", [], HELLO)
+        create_model(handler).generate(BRIEF, [], HELLO)
 
 
 def test_temporary_failure_is_retried_only_once() -> None:
@@ -225,6 +286,6 @@ def test_temporary_failure_is_retried_only_once() -> None:
         return failure(500, "api_error", "try later")
 
     with pytest.raises(ModelUnavailableError):
-        create_model(handler).generate("Sé breve", [], HELLO)
+        create_model(handler).generate(BRIEF, [], HELLO)
 
     assert len(attempts) == 2

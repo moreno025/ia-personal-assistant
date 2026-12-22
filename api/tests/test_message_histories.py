@@ -1,0 +1,64 @@
+"""Test that every place that stores the conversation behaves in the same way."""
+
+import datetime as dt
+from collections.abc import Callable
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import pytest
+from postgrest import SyncPostgrestClient
+
+from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.supabase_history import SupabaseHistory
+from application.history import MessageHistory, StoredMessage
+
+NOW = dt.datetime(2030, 1, 15, 0, 30, 15, tzinfo=ZoneInfo("Europe/Madrid"))
+TASK_ID = "10000000-0000-4000-8000-000000000001"
+
+
+def question(text: str = "Borra lo del dentista") -> StoredMessage:
+    return StoredMessage("user", text, NOW)
+
+
+def answer(text: str = "¿La borro?") -> StoredMessage:
+    return StoredMessage("assistant", text, NOW, 2500, 40, (TASK_ID,))
+
+
+@pytest.fixture(params=["memory", pytest.param("supabase", marks=pytest.mark.database)])
+def history(request: pytest.FixtureRequest) -> MessageHistory:
+    if request.param == "memory":
+        return MemoryHistory()
+    user_id = request.getfixturevalue("new_user")()
+    return SupabaseHistory(request.getfixturevalue("supabase"), user_id)
+
+
+def test_new_history_is_empty(history: MessageHistory) -> None:
+    assert history.recent(20) == []
+
+
+def test_question_and_reply_are_kept_in_order(history: MessageHistory) -> None:
+    history.add(question(), answer())
+
+    assert history.recent(20) == [question(), answer()]
+
+
+def test_only_the_last_messages_are_returned_from_oldest_to_newest(
+    history: MessageHistory,
+) -> None:
+    for number in range(3):
+        history.add(question(f"P{number}"), answer(f"R{number}"))
+
+    assert [m.text for m in history.recent(4)] == ["P1", "R1", "P2", "R2"]
+
+
+@pytest.mark.database
+def test_each_user_has_a_conversation_and_instants_are_in_utc(
+    supabase: SyncPostgrestClient, new_user: Callable[[], UUID]
+) -> None:
+    owner = SupabaseHistory(supabase, new_user())
+    owner.add(question(), answer())
+
+    assert SupabaseHistory(supabase, new_user()).recent(20) == []
+    saved = owner.recent(1)[0].created_at
+    assert saved.utcoffset() == dt.timedelta(0)
+    assert saved.hour == 23

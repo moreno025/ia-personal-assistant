@@ -1,16 +1,18 @@
 # Progress
 
-- **Current phase:** 1.2, Supabase: tables, migrations and RLS, with history and `delete_task`
+- **Current phase:** 1.3, login and single-user access
 - **Active OpenSpec change:** none
-- **Last closed phase:** 1.1, task tools in memory and with tests
+- **Last closed phase:** 1.2, Supabase with history and `delete_task`
 
 ## Next step
 
-Propose the change for phase 1.2 with `/opsx:propose`. It replaces `MemoryTasks` with Supabase and creates the `supabase-migration` skill described in the requirements.
+Propose the change for phase 1.3 with `/opsx:propose`. Without a valid session, the endpoints must return 401 or 403. The API now takes the user from `USER_ID`: decide how it relates to the session.
 
 ## Open problems
 
-- The GitHub Actions workflow has not run yet: the repository is not on GitHub.
+- The GitHub Actions workflow has not run yet, including its `database` job: the repository is not on GitHub.
 - `/health` and `/chat` have no authentication, and `/chat` costs money. The API must only run locally until phase 1.3, which also decides whether `/health` stays open.
-- With tools, 30 messages per day cost about 14 USD per month, measured with the evals, and history is still missing. The limit is 10 EUR: decide on prompt caching in phase 1.2.
+- With history and prompt caching, 30 messages per day cost about 8 USD per month, estimated from a measured conversation. The limit is 10 EUR: check it with real use.
 - A task whose day or week has passed stays pending there and nobody brings it up. The nightly review (1.8) must do it.
+- The hosted database only has invented data until there is a login. On the free plan, Supabase pauses it after about a week with little activity; it is restored from the dashboard.
+- The local database accepts connections from the whole network. The firewall rule of the README closes it on Windows.

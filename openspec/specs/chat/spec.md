@@ -35,13 +35,6 @@ The API MUST reject with status 422, without calling the model, a message that i
 - **WHEN** a client sends a message of 4001 characters
 - **THEN** the response has status 422 and the model is not called
 
-### Requirement: Independent messages
-Each message SHALL be answered on its own: the model receives only the instructions of the assistant, the available tools, that message and the tool calls and results that it causes.
-
-#### Scenario: Second message
-- **WHEN** a client sends a second message after receiving a reply
-- **THEN** the model receives the second message without the first one, its reply or its tool results
-
 ### Requirement: Behavior of the assistant
 The model SHALL receive instructions to reply in Spanish unless the user asks for another language, to be brief, to be honest, and to claim that it has done something only when a tool confirms it. They SHALL include the current date, day of the week, time and time zone, and the dates of the following 14 days with their day of the week.
 
@@ -87,18 +80,22 @@ Each message SHALL cause 6 requests to the model at most. Every request MUST set
 - **THEN** those tools do not run, there is no seventh request and the response has status 502
 
 ### Requirement: Token usage in the log
-The API SHALL write to the log the input and output tokens of every response received from the model, including those that end in a 502 error.
+The API SHALL write to the log the input and output tokens of every response received from the model, including those that end in a 502 error. The input tokens SHALL be the total, and the log SHALL also tell how many of them were read from the cache and how many were written to it.
 
 #### Scenario: Successful reply
 - **WHEN** the model replies using 50 input tokens and 20 output tokens
 - **THEN** the log contains both numbers
+
+#### Scenario: Reply that uses the cache
+- **WHEN** the model reads 2000 input tokens from the cache and processes 500 new ones
+- **THEN** the log contains 2500 input tokens, 2000 of them read from the cache
 
 #### Scenario: Unfinished reply
 - **WHEN** the model reaches the length limit before finishing
 - **THEN** the log contains the tokens used
 
 ### Requirement: Private logs
-The log MUST NOT contain the message of the user, the reply of the model, the content of the tasks, the arguments or results of the tools, or the key of the provider. It SHALL contain the name of each tool used and whether it worked.
+The log MUST NOT contain the message of the user, the reply of the model, the previous messages, the content of the tasks, the arguments or results of the tools, the identifier of the user, or the keys of the providers. It SHALL contain the name of each tool used and whether it worked.
 
 #### Scenario: Successful conversation
 - **WHEN** a message is answered
@@ -108,17 +105,47 @@ The log MUST NOT contain the message of the user, the reply of the model, the co
 - **WHEN** the assistant creates a task
 - **THEN** the log contains `create_task` and that it worked, but not the title or the date
 
+#### Scenario: Rejected data
+- **WHEN** the database rejects a task and its error repeats the content of the row
+- **THEN** the log contains the code of the error, but not that content
+
 #### Scenario: Rejected key
 - **WHEN** the provider rejects the key
 - **THEN** the key does not appear in the log or in the response
 
 ### Requirement: Failure after a change
-When a message ends in a 502 or 503 error after a tool has changed a task, the change SHALL be kept and the error SHALL say that changes were saved and must be checked before trying again.
+When a message ends in a 502 or 503 error after a tool has changed a task, or may have changed it, the change SHALL be kept and the error SHALL say that changes were saved and must be checked before trying again.
 
 #### Scenario: Provider fails after saving
 - **WHEN** a task is created and the next request to the model fails
 - **THEN** the response has status 503, says that changes were saved and the task still exists
 
+#### Scenario: Reply that cannot be stored
+- **WHEN** a task is created, the model finishes its reply and storing the messages fails
+- **THEN** the response has status 503 and says that changes were saved
+
+#### Scenario: Unknown result
+- **WHEN** the database does not answer in time to a change of a task
+- **THEN** the response has status 503 and says that the tasks must be checked
+
 #### Scenario: Provider fails after only reading
 - **WHEN** the agenda is viewed and the next request to the model fails
 - **THEN** the response has status 503 with the usual generic error
+
+### Requirement: Data unavailable
+The API SHALL respond with status 503 when the database cannot be reached, takes too long or rejects a request. The response MUST NOT reveal the cause, which is written to the log. If the previous messages cannot be read, the model MUST NOT be called.
+
+#### Scenario: Database stopped
+- **WHEN** a client sends a valid message and the database is not running
+- **THEN** the response has status 503 with a generic error and the model is not called
+
+#### Scenario: Failure while using a tool
+- **WHEN** the database stops responding while a tool runs
+- **THEN** the response has status 503 and there are no more requests to the model
+
+### Requirement: Reuse of repeated text
+The API SHALL ask the provider to cache the text that is repeated between requests: the tools, the fixed instructions and, while one message is answered, the conversation. The current date and time MUST NOT prevent reusing the tools and the fixed instructions.
+
+#### Scenario: Two messages in a few minutes
+- **WHEN** two messages are sent two minutes apart
+- **THEN** the second one reads the tools and the fixed instructions from the cache

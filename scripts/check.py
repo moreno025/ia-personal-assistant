@@ -1,9 +1,15 @@
 """Run every quality check of the project with a single command.
 
 Usage, from the root of the repository:
-    uv run --project api python scripts/check.py
+    uv run --project api python scripts/check.py [--database]
+
+With --database, it also tests the local Supabase database, which must be running.
 """
 
+import argparse
+import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 API = ROOT / "api"
 SCRIPTS = str(ROOT / "scripts")
+SUPABASE = "supabase@3.7.0"
 
 CHECKS: dict[str, list[str]] = {
     "format": ["ruff", "format", "--check", "--config", "pyproject.toml", ".", SCRIPTS],
@@ -22,18 +29,69 @@ CHECKS: dict[str, list[str]] = {
 
 def main() -> int:
     """Run all the checks, even if one fails, and return the exit code."""
+    parser = argparse.ArgumentParser(description="Run every quality check.")
+    parser.add_argument(
+        "--database", action="store_true", help="also test the local database"
+    )
+    database = parser.parse_args().database
+
     failed: list[str] = []
     for name, command in CHECKS.items():
         print(f"\n== {name} ==", flush=True)
         result = subprocess.run([sys.executable, "-m", *command], cwd=API)
         if result.returncode != 0:
             failed.append(name)
+    if database:
+        failed += check_database()
 
     if failed:
         print(f"\nFailed checks: {', '.join(failed)}")
         return 1
     print("\nAll checks passed")
     return 0
+
+
+def check_database() -> list[str]:
+    """Test the access rules and the adapters, and return what failed."""
+    print("\n== database ==", flush=True)
+    npx = shutil.which("npx")
+    if npx is None:
+        print("npx was not found: install Node.js 20 or later")
+        return ["database"]
+    supabase = [npx, "--yes", SUPABASE]
+    # Never the configuration of the API: it can point to the hosted database.
+    status = subprocess.run(
+        [*supabase, "status", "-o", "json"],
+        cwd=ROOT,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    try:
+        values = json.loads(status.stdout)
+        local = {
+            "TEST_SUPABASE_URL": values["API_URL"],
+            "TEST_SUPABASE_SECRET_KEY": values["SECRET_KEY"],
+        }
+    except (ValueError, KeyError, TypeError):
+        print(f"The local database is not running. Start it with: npx {SUPABASE} start")
+        return ["database"]
+
+    rules = subprocess.run(
+        [*supabase, "test", "db"], cwd=ROOT, stdin=subprocess.DEVNULL
+    )
+    adapters = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-m", "database"],
+        cwd=API,
+        env=os.environ | local,
+    )
+    failed = []
+    if rules.returncode != 0:
+        failed.append("database rules")
+    if adapters.returncode != 0:
+        failed.append("database adapters")
+    return failed
 
 
 if __name__ == "__main__":
