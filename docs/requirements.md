@@ -301,7 +301,8 @@ It is also worth reviewing published skills before using them: the Supabase ones
 - [ ] Character name
 - [ ] Appearance and animation style
 - [ ] Base personality
-- [ ] Final model provider and monthly spending limit
+- [ ] Final model provider (phase 0.3)
+- [x] Monthly spending limit for the model: 10 EUR
 - [ ] Where the user's agenda is today and whether it syncs with Google Calendar
 - [ ] Whether the assistant writes on its own initiative besides the review
 - [ ] Languages to practice and level in each one
