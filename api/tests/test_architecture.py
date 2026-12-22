@@ -15,7 +15,6 @@ def imported_packages(source: str) -> set[str]:
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             packages.update(alias.name.split(".")[0] for alias in node.names)
-        # level > 0 means a relative import, which stays inside its own layer.
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             packages.add(node.module.split(".")[0])
     return packages
@@ -27,7 +26,7 @@ def forbidden_imports(layer: str, source: str) -> set[str]:
     if layer == "domain":
         return packages - sys.stdlib_module_names - {"domain"}
     if layer == "application":
-        return packages & {"adapters", "main"}
+        return packages & {"adapters", "config", "main"}
     raise ValueError(f"Unknown layer: {layer}")
 
 
@@ -54,6 +53,7 @@ def test_layer_respects_its_boundaries(layer: str) -> None:
         ("domain", "from application.ports import Tasks", {"application"}),
         ("application", "from domain.task import Task", set()),
         ("application", "from adapters.outbound import db", {"adapters"}),
+        ("application", "from config import Settings", {"config"}),
     ],
 )
 def test_forbidden_imports_are_detected(
