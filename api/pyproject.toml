@@ -10,7 +10,6 @@ dependencies = [
 ]
 
 [tool.uv]
-# This is an application, not a library to install elsewhere.
 package = false
 
 [tool.ruff.lint]
@@ -22,11 +21,9 @@ known-first-party = ["domain", "application", "adapters", "config", "main"]
 
 [tool.mypy]
 strict = true
-# Knows that Settings() takes its values from the environment.
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-# Lets the tests import the layers from the api/ folder.
 pythonpath = ["."]
 testpaths = ["tests"]
 

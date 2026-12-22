@@ -27,7 +27,6 @@ def test_documentation_depends_on_the_environment(
 ) -> None:
     monkeypatch.setenv("APP_ENV", app_env)
 
-    # Runs main.py from scratch, as Uvicorn does when it starts.
     client = TestClient(runpy.run_path(str(MAIN))["app"])
 
     assert client.get("/health").status_code == 200

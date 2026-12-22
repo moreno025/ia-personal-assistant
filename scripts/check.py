@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 API = ROOT / "api"
 SCRIPTS = str(ROOT / "scripts")
 
-# Each check runs inside api/, where pyproject.toml configures the tools.
 CHECKS: dict[str, list[str]] = {
     "format": ["ruff", "format", "--check", "--config", "pyproject.toml", ".", SCRIPTS],
     "lint": ["ruff", "check", "--config", "pyproject.toml", ".", SCRIPTS],
@@ -26,7 +25,6 @@ def main() -> int:
     failed: list[str] = []
     for name, command in CHECKS.items():
         print(f"\n== {name} ==", flush=True)
-        # sys.executable is the Python of the uv environment.
         result = subprocess.run([sys.executable, "-m", *command], cwd=API)
         if result.returncode != 0:
             failed.append(name)
