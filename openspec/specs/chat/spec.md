@@ -6,10 +6,10 @@ Lets the user send a message to the assistant and receive a reply written by an 
 ## Requirements
 
 ### Requirement: Reply to a message
-The API SHALL accept `POST /chat` with the JSON body `{"message": "<text>"}` and respond with status 200 and the body `{"reply": "<text>"}`, where `reply` is the complete final text written by the model, after using the tools it needs.
+The API SHALL accept `POST /chat` from the authorized user, with the JSON body `{"message": "<text>"}` and respond with status 200 and the body `{"reply": "<text>"}`, where `reply` is the complete final text written by the model, after using the tools it needs.
 
 #### Scenario: The model replies
-- **WHEN** a client sends `{"message": "Hola"}` and the model replies "Hola, ¿qué tal?"
+- **WHEN** the authorized user sends `{"message": "Hola"}` and the model replies "Hola, ¿qué tal?"
 - **THEN** the response has status 200 and the body `{"reply": "Hola, ¿qué tal?"}`
 
 #### Scenario: The model uses a tool
@@ -17,7 +17,7 @@ The API SHALL accept `POST /chat` with the JSON body `{"message": "<text>"}` and
 - **THEN** the body is `{"reply": "Guardado"}`
 
 #### Scenario: Interactive documentation
-- **WHEN** `APP_ENV` is `development` and the user sends a message to `POST /chat` from `/docs`
+- **WHEN** `APP_ENV` is `development` and the user enters a valid token in `/docs` and sends a message to `POST /chat`
 - **THEN** the page shows the reply of the model
 
 ### Requirement: Valid messages only

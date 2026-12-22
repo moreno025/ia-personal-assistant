@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 1.2 (Supabase) is finished. The API runs locally, manages tasks by conversation and stores tasks and messages in a database. It has no login yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.3 (login and single-user access) is finished. The API runs locally, manages tasks by conversation, stores tasks and messages in a database and only accepts its user. There is no web app yet. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
@@ -27,13 +27,15 @@ With Docker Desktop open, from the root of the repository:
 npx supabase@3.7.0 start
 ```
 
-The first time it downloads several images, applies the migrations and creates an invented user. It keeps running until `npx supabase@3.7.0 stop`, which keeps the data. Its dashboard is in <http://127.0.0.1:55323>.
+The first time it downloads several images, applies the migrations and creates an invented user, `dev@example.com`, whose password is `local-password`. It keeps running until `npx supabase@3.7.0 stop`, which keeps the data. Its dashboard is in <http://127.0.0.1:55323>.
 
 The local database accepts connections from the whole network, and its keys are the same in every installation. Use it only with invented data. On Windows, block the other devices once, from PowerShell as administrator:
 
 ```powershell
 New-NetFirewallRule -DisplayName "Supabase local ia-personal-assistant" -Direction Inbound -Action Block -Protocol TCP -LocalPort 55320-55323
 ```
+
+If your local database was created before that user had a password, paste `supabase/seed.sql` in the SQL editor of the **local** dashboard and run it. It keeps the data and can be repeated. Never run it in the hosted project: it would create an account with a public password.
 
 Do not start it with `--network-id`: in Docker Desktop for Windows it does not close the ports, and the tests of the access rules fail.
 
@@ -62,7 +64,15 @@ uv run --directory api uvicorn main:app --reload
 - Health: <http://127.0.0.1:8000/health>
 - Interactive documentation, only in development: <http://127.0.0.1:8000/docs>
 
-To try the chat, open the documentation, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete and delete tasks; before deleting, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database. If the response is a 503 error, the terminal shows the cause.
+Every endpoint except `/health` needs an access token. Obtain one with the email and password of the user:
+
+```bash
+uv run --directory api python get_token.py
+```
+
+In the documentation, press "Authorize", paste the token and confirm. It lasts one hour in the local database and 15 minutes in the hosted project; then the API responds 401 and you need another one. A token gives access to your data: do not share it.
+
+To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete and delete tasks; before deleting, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database. If the response is a 503 error, the terminal shows the cause.
 
 | Variable | Required | Values |
 | --- | --- | --- |
@@ -70,11 +80,11 @@ To try the chat, open the documentation, choose `POST /chat` and "Try it out", w
 | `ANTHROPIC_API_KEY` | Yes | Secret key of the Claude Console |
 | `CHAT_MODEL` | Yes | Anthropic model that replies, such as `claude-sonnet-5-6` |
 | `TIME_ZONE` | Yes | Time zone of the user, with its IANA name, such as `Europe/Madrid` |
-| `SUPABASE_URL` | Yes | Address of the Supabase project. It must use HTTPS, except in the local machine |
+| `SUPABASE_URL` | Yes | Address of the Supabase project. It must use HTTPS, except in the local machine, where it must be `127.0.0.1` and not `localhost`: it is compared with the issuer of the tokens |
 | `SUPABASE_SECRET_KEY` | Yes | Secret key of the project (`sb_secret_...`). It ignores the access rules of the database: only for the API |
-| `USER_ID` | Yes | Id of the only user in Supabase, a UUID |
+| `USER_ID` | Yes | Id of the only user in Supabase, a UUID. Only their sessions are accepted, and only their data is used |
 
-To use the hosted database, change the last three. Until there is a login, use it only with invented data and never deploy the API.
+To use the hosted database, change the last three. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds. Do not deploy the API yet: that is phase 1.7.
 
 ### Check the code
 

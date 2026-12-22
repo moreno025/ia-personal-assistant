@@ -73,6 +73,7 @@ def check_database() -> list[str]:
         local = {
             "TEST_SUPABASE_URL": values["API_URL"],
             "TEST_SUPABASE_SECRET_KEY": values["SECRET_KEY"],
+            "TEST_SUPABASE_PUBLISHABLE_KEY": values["PUBLISHABLE_KEY"],
         }
     except (ValueError, KeyError, TypeError):
         print(f"The local database is not running. Start it with: npx {SUPABASE} start")

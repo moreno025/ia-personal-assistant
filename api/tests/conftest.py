@@ -42,3 +42,24 @@ def new_user() -> Iterator[Callable[[], UUID]]:
         yield create
         for user_id in created:
             admin.delete(f"/users/{user_id}").raise_for_status()
+
+
+@pytest.fixture
+def new_session(new_user: Callable[[], UUID]) -> Callable[[], tuple[UUID, str]]:
+    """Sign in with an invented user, and return its identifier and its token."""
+    url, key = _local_database()
+
+    def create() -> tuple[UUID, str]:
+        user = new_user()
+        credentials = {"email": f"{user}@example.com", "password": str(uuid4())}
+        with httpx.Client(base_url=f"{url}/auth/v1", headers={"apikey": key}) as client:
+            client.put(
+                f"/admin/users/{user}", json=credentials | {"email_confirm": True}
+            ).raise_for_status()
+            response = client.post(
+                "/token", params={"grant_type": "password"}, json=credentials
+            )
+            response.raise_for_status()
+        return user, response.json()["access_token"]
+
+    return create

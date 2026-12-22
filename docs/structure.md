@@ -16,12 +16,14 @@ One line per important folder and file. Updated when closing each phase.
 | `api/.venv/` | Installed packages, like `node_modules/`; not stored in Git |
 | `api/main.py` | Entry point: connects the configuration and the adapters |
 | `api/config.py` | Reads and validates the environment variables |
+| `api/get_token.py` | Signs in and shows an access token, to use it in `/docs` |
 | `api/.env.example` | Every environment variable, without secrets; `api/.env` is the local copy that Git ignores |
 | `api/domain/` | Entities and business rules, in plain Python |
 | `api/domain/task.py` | What a task is and the rules it always follows |
 | `api/application/` | Use cases and ports |
 | `api/application/model.py` | Port of the model and the types it shares with the chat and the tools |
 | `api/application/chat.py` | Chat use case: instructions of the assistant, loop of tools and limits |
+| `api/application/access.py` | Who can enter, and the port that identifies the owner of a session |
 | `api/application/history.py` | Port that stores the messages of the conversation |
 | `api/application/storage.py` | Error shared by the ports that store data |
 | `api/application/tasks.py` | Use cases of the tasks and the port that stores them |
@@ -33,17 +35,18 @@ One line per important folder and file. Updated when closing each phase.
 | `api/adapters/outbound/memory_tasks.py` | Keeps the tasks in memory, for the tests and evals |
 | `api/adapters/outbound/memory_history.py` | Keeps the messages in memory, for the tests and evals |
 | `api/adapters/outbound/supabase_client.py` | Connection with Supabase and its errors, shared by its adapters |
+| `api/adapters/outbound/supabase_sessions.py` | Checks the tokens of Supabase with its public keys |
 | `api/adapters/outbound/supabase_tasks.py` | Stores the tasks in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_history.py` | Stores the messages in Supabase, always filtered by the user |
 | `api/evals/cases.py` | Example phrases and the expected result of each one |
 | `api/evals/run.py` | Runs the evals with the real model, which costs money |
-| `api/tests/conftest.py` | Invented users for the tests that use the local database |
+| `api/tests/conftest.py` | Invented users and sessions for the tests that use the local database |
 | `api/tests/test_architecture.py` | Fails if a layer imports something it must not know |
 | `api/tests/test_*.py` | Tests of each part, with a fake model or a simulated connection |
 | `scripts/check.py` | Single command for format, lint, types and tests; with `--database`, also the local database |
 | `supabase/config.jsonc` | Configuration of the local database |
 | `supabase/migrations/` | SQL files that build the database, in order; the same for the local and the hosted one |
-| `supabase/seed.sql` | Invented user of the local database |
+| `supabase/seed.sql` | Invented user of the local database, with a public password; never for the hosted one |
 | `supabase/tests/` | Tests of the access rules, in SQL |
 | `.github/workflows/check.yml` | Runs the same command on GitHub after each push |
 | `openspec/config.yaml` | Context and rules that OpenSpec uses in every proposal |

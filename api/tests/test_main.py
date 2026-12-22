@@ -5,6 +5,7 @@ import logging
 import runpy
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -27,6 +28,7 @@ from application.model import (
 from config import Settings
 
 USER_ID = "00000000-0000-4000-8000-00000000000a"
+SESSION = {"Authorization": "Bearer test-token"}
 MAIN = Path(__file__).resolve().parent.parent / "main.py"
 
 
@@ -55,6 +57,23 @@ def memory(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accept only `test-token`, issued by the configured project."""
+
+    class FakeSessions:
+        def __init__(self, url: str) -> None:
+            assert url == "https://project.example"
+
+        def user_of(self, token: str) -> UUID:
+            assert token == "test-token"
+            return UUID(USER_ID)
+
+    monkeypatch.setattr(
+        "adapters.outbound.supabase_sessions.SupabaseSessions", FakeSessions
+    )
+
+
+@pytest.fixture
 def log_levels() -> Iterator[None]:
     """Restore the level that main.py changes."""
     level = logging.getLogger("httpx").level
@@ -79,6 +98,7 @@ def test_documentation_depends_on_the_environment(
 
 def test_chat_uses_the_configured_key_and_model(
     memory: None,
+    session: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeModel:
@@ -95,7 +115,7 @@ def test_chat_uses_the_configured_key_and_model(
 
     monkeypatch.setattr("adapters.outbound.anthropic_model.AnthropicModel", FakeModel)
 
-    client = TestClient(runpy.run_path(str(MAIN))["app"])
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
 
     response = client.post("/chat", json={"message": "Hola"})
     assert response.json() == {"reply": "test-key test-model"}
@@ -103,6 +123,7 @@ def test_chat_uses_the_configured_key_and_model(
 
 def test_a_task_created_in_a_message_appears_in_the_next_one(
     memory: None,
+    session: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tomorrow = dt.datetime.now(ZoneInfo("Europe/Madrid")).date() + dt.timedelta(days=1)
@@ -134,7 +155,7 @@ def test_a_task_created_in_a_message_appears_in_the_next_one(
             return ModelReply(last.results[0].content, "finished", 1, 1)
 
     monkeypatch.setattr("adapters.outbound.anthropic_model.AnthropicModel", FakeModel)
-    client = TestClient(runpy.run_path(str(MAIN))["app"])
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
 
     client.post("/chat", json={"message": "create"})
     response = client.post("/chat", json={"message": "view"})
@@ -146,6 +167,7 @@ def test_a_task_created_in_a_message_appears_in_the_next_one(
 def test_log_has_nothing_private_when_using_supabase(
     status: int,
     log_levels: None,
+    session: None,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -178,15 +200,35 @@ def test_log_has_nothing_private_when_using_supabase(
     )
     monkeypatch.setattr("adapters.outbound.anthropic_model.AnthropicModel", FakeModel)
     caplog.set_level(logging.INFO)
-    client = TestClient(runpy.run_path(str(MAIN))["app"])
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
 
     response = client.post("/chat", json={"message": "mensaje privado"})
 
     assert response.status_code == (200 if status == 201 else 503)
     assert [request.method for request in requests] == ["GET", "POST"]
     assert "Model reply" in caplog.text
-    for private in ("privad", USER_ID, "project.example", "test-secret"):
+    for private in (
+        "privad",
+        USER_ID,
+        "project.example",
+        "test-secret",
+        "test-token",
+    ):
         assert private not in caplog.text
+
+
+def test_rejected_token_does_not_reach_the_log(
+    log_levels: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
+
+    response = client.post("/chat", json={"message": "mensaje privado"})
+
+    assert response.status_code == 401
+    assert "Session rejected: DecodeError" in caplog.text
+    assert "test-token" not in caplog.text
+    assert "privado" not in caplog.text
 
 
 @pytest.mark.parametrize(

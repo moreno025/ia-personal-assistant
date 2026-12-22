@@ -7,7 +7,9 @@ from adapters.inbound.http import create_app
 from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.supabase_client import create_supabase_client
 from adapters.outbound.supabase_history import SupabaseHistory
+from adapters.outbound.supabase_sessions import SupabaseSessions
 from adapters.outbound.supabase_tasks import SupabaseTasks
+from application.access import Access
 from application.chat import Chat
 from application.task_tools import TaskTools
 from application.tasks import Tasks
@@ -38,4 +40,5 @@ history = SupabaseHistory(supabase, settings.user_id)
 app = create_app(
     docs_enabled=settings.app_env == "development",
     chat=Chat(model, tools, history, now),
+    access=Access(SupabaseSessions(settings.supabase_url), settings.user_id),
 )

@@ -33,6 +33,7 @@ def forbidden_imports(layer: str, source: str) -> set[str]:
             "anthropic",
             "fastapi",
             "httpx",
+            "jwt",
             "postgrest",
         }
     raise ValueError(f"Unknown layer: {layer}")
@@ -65,6 +66,7 @@ def test_layer_respects_its_boundaries(layer: str) -> None:
         ("application", "from anthropic import Anthropic", {"anthropic"}),
         ("application", "from fastapi import FastAPI", {"fastapi"}),
         ("application", "from postgrest import APIError", {"postgrest"}),
+        ("application", "import jwt", {"jwt"}),
     ],
 )
 def test_forbidden_imports_are_detected(
