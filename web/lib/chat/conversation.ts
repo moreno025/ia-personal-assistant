@@ -41,6 +41,8 @@ export type Conversation = {
   /** Instant of the last stored message that the page knows. */
   lastStored: string | null;
   awaitsDeletion: boolean;
+  /** Reply that has just arrived, for the screen reader. */
+  announcement: string | null;
   turn: Turn;
   /** Null until the text kept in the browser has been read. */
   draft: string | null;
@@ -65,6 +67,7 @@ export const EMPTY_CONVERSATION: Conversation = {
   messages: [],
   lastStored: null,
   awaitsDeletion: false,
+  announcement: null,
   turn: { status: "idle" },
   draft: null,
 };
@@ -92,6 +95,7 @@ export function reduceConversation(
             ...state,
             messages: [...state.messages, ...unanswered(turn)],
             awaitsDeletion: false,
+            announcement: null,
             turn: {
               status: "replying",
               message: event.message,
@@ -110,7 +114,10 @@ export function reduceConversation(
             : state.draft,
       };
     case "answered":
-      return show(state, event.messages);
+      return {
+        ...show(state, event.messages),
+        announcement: event.messages.at(-1)?.text ?? null,
+      };
   }
 
   if (turn.status === "failed") {
@@ -152,6 +159,7 @@ export function reduceConversation(
           ],
           lastStored: event.created_at,
           awaitsDeletion: event.awaits_deletion,
+          announcement: event.reply,
           turn: { status: "idle" },
         };
       case "error":

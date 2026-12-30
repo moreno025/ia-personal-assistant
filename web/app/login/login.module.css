@@ -1,0 +1,54 @@
+.login {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  padding: 20px;
+  place-items: center;
+}
+
+.landscape {
+  position: fixed;
+  inset: 0;
+}
+
+.card {
+  position: relative;
+  width: min(100%, 380px);
+  padding: 28px 24px 24px;
+  border-radius: 22px;
+  background: var(--card);
+}
+
+.card h1 {
+  margin-bottom: 18px;
+  font-size: 27px;
+}
+
+.card label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.card input {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 14px;
+  padding: 0 14px;
+  border: 1.5px solid var(--muted);
+  border-radius: 14px;
+  background: none;
+}
+
+.card [role="alert"]:not(:empty) {
+  margin-bottom: 14px;
+  color: var(--accent);
+}
+
+.card button {
+  width: 100%;
+  border-radius: 22px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}

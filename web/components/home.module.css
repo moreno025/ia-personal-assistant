@@ -1,0 +1,188 @@
+.home {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.bar {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 12px;
+}
+
+.main {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.scene {
+  position: relative;
+  height: max(264px, calc(74px + 44.5vw));
+  flex: none;
+  overflow: hidden;
+  background: var(--sky-top);
+}
+
+.landscape {
+  position: absolute;
+  inset: 74px 0 0;
+}
+
+.panel {
+  min-height: 0;
+  flex: 1;
+  background: var(--card);
+}
+
+.chat {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--soft);
+}
+
+.top h2 {
+  margin-right: auto;
+  font: inherit;
+  font-weight: 600;
+}
+
+.wide,
+.open,
+.close {
+  display: none;
+}
+
+/* The keyboard leaves no room for the landscape. */
+@media (max-width: 767px) and (max-height: 520px) {
+  .scene {
+    height: 68px;
+  }
+
+  .landscape {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .home {
+    display: flex;
+  }
+
+  .bar {
+    position: static;
+    display: flex;
+    width: 178px;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 22px 12px;
+    background: var(--main);
+    color: var(--on-main);
+  }
+
+  .bar :focus-visible {
+    outline-color: currentColor;
+  }
+
+  .wide,
+  .close {
+    display: block;
+  }
+
+  .narrow {
+    display: none;
+  }
+
+  .bar nav {
+    margin-bottom: auto;
+  }
+
+  .section {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .main {
+    min-width: 0;
+    flex: 1;
+    flex-direction: row;
+  }
+
+  .scene {
+    height: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .landscape {
+    inset: 0;
+  }
+
+  .open {
+    position: absolute;
+    right: 26px;
+    bottom: 24px;
+    display: flex;
+    height: 54px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 22px 0 14px;
+    border-radius: 30px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .open:focus-visible {
+    outline-color: var(--ink);
+    box-shadow: 0 0 0 2px var(--card);
+  }
+
+  .panel {
+    width: 0;
+    flex: none;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
+  .chat {
+    width: 350px;
+  }
+
+  [data-chat="open"] .panel {
+    width: 350px;
+    visibility: visible;
+  }
+
+  [data-chat="open"] .open {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  /* It is hidden when it finishes closing, and visible as soon as it opens. */
+  .panel {
+    transition:
+      width 0.3s,
+      visibility 0s 0.3s;
+  }
+
+  [data-chat="open"] .panel {
+    transition: width 0.3s;
+  }
+}

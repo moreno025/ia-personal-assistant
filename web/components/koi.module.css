@@ -1,0 +1,14 @@
+@media (prefers-reduced-motion: no-preference) {
+  .moving {
+    animation: wag 1s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes wag {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}

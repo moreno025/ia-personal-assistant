@@ -44,11 +44,11 @@ The user runs every command that changes a database or signs in to the hosted pr
 
 ## 6. Look
 
-- [ ] 6.1 Define the variables of the two themes, the fonts and the theme button with its cookie; verify the contrast of every pair of colors with a test, and that reloading in Snow does not show Pond
-- [ ] 6.2 Create the landscape and the koi, based on the mock-up; verify that there are no differences between the server and the browser in the console, and that the koi stops with reduced motion
-- [ ] 6.3 Create the phone and desktop layouts and the greeting; verify at 390 and 1440 pixels the scenarios of `specs/web-appearance/spec.md`, and with tests the limits of the hours of the greeting
-- [ ] 6.4 Check the keyboard, the focus when opening and closing the chat, and the announcements of the screen reader; verify that each reply is announced once
-- [ ] 6.5 The user reviews both themes on the phone size and on the desktop; verify that their corrections are applied
+- [x] 6.1 Define the variables of the two themes, the fonts and the theme button with its cookie; verify the contrast of every pair of colors with a test, and that reloading in Snow does not show Pond
+- [x] 6.2 Create the landscape and the koi, based on the mock-up; verify that there are no differences between the server and the browser in the console, and that the koi stops with reduced motion
+- [x] 6.3 Create the phone and desktop layouts and the greeting; verify at 390 and 1440 pixels the scenarios of `specs/web-appearance/spec.md`, and with tests the limits of the hours of the greeting
+- [x] 6.4 Check the keyboard, the focus when opening and closing the chat, and the announcements of the screen reader; verify that each reply is announced once
+- [x] 6.5 The user reviews both themes on the phone size and on the desktop; verify that their corrections are applied (accepted as a first version; getting closer to the visual reference is recorded as technical debt in `PROGRESS.md`)
 
 ## 7. Final check
 

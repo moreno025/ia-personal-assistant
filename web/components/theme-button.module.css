@@ -1,0 +1,34 @@
+.group {
+  display: flex;
+}
+
+.choice {
+  display: grid;
+  width: 44px;
+  padding: 0;
+  place-items: center;
+}
+
+.choice::before,
+.swatch {
+  grid-area: 1 / 1;
+  border-radius: 50%;
+}
+
+.choice::before {
+  width: 34px;
+  height: 34px;
+  border: 2px solid transparent;
+  content: "";
+}
+
+.choice[aria-pressed="true"]::before {
+  border-color: currentColor;
+}
+
+.swatch {
+  width: 26px;
+  height: 26px;
+  border: 1px solid currentColor;
+  background: var(--swatch);
+}

@@ -14,3 +14,12 @@ const COMPONENTS: Components = {
 export function Reply({ text }: { text: string }) {
   return <Markdown components={COMPONENTS}>{text}</Markdown>;
 }
+
+/** The same text without formatting, for the screen reader to announce it. */
+export function SpokenReply({ text }: { text: string }) {
+  return (
+    <Markdown allowedElements={[]} unwrapDisallowed>
+      {text}
+    </Markdown>
+  );
+}

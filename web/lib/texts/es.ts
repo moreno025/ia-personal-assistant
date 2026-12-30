@@ -1,5 +1,18 @@
 export const es = {
+  language: "es",
   appName: "Asistente",
+  home: "Inicio",
+  sections: "Secciones",
+  greeting: {
+    morning: "Buenos días",
+    afternoon: "Buenas tardes",
+    night: "Buenas noches",
+  },
+  landscape: "Estanque con un cerezo, montañas y una carpa",
+  theme: {
+    title: "Tema",
+    names: { pond: "Estanque", snow: "Nieve" },
+  },
   login: {
     title: "Iniciar sesión",
     email: "Correo electrónico",
@@ -33,7 +46,10 @@ export const es = {
     retrying: "Comprobando…",
     expired: "La sesión ha terminado. Lo que has escrito sigue en el campo.",
     signIn: "Iniciar sesión",
+    open: "Hablar",
+    close: "Cerrar",
     field: "Mensaje",
+    placeholder: "Escribe un mensaje",
     send: "Enviar",
     tooLong: (length: number, limit: number) =>
       `El mensaje tiene ${length} caracteres y el máximo es ${limit}.`,

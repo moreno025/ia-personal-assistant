@@ -1,13 +1,7 @@
-import { Conversation } from "@/components/conversation";
-import { SignOut } from "@/components/sign-out";
-import { texts } from "@/lib/texts";
+import { Home } from "@/components/home";
+import { Landscape } from "@/components/landscape";
+import { currentTheme } from "@/lib/server/theme";
 
-export default function Home() {
-  return (
-    <main>
-      <h1>{texts.appName}</h1>
-      <SignOut />
-      <Conversation />
-    </main>
-  );
+export default async function HomePage() {
+  return <Home theme={await currentTheme()} landscape={<Landscape />} />;
 }

@@ -1,4 +1,4 @@
-import type { KeyboardEvent, SubmitEvent } from "react";
+import type { KeyboardEvent, Ref, SubmitEvent } from "react";
 
 import { texts } from "@/lib/texts";
 
@@ -7,13 +7,20 @@ import styles from "./conversation.module.css";
 const MAX_LENGTH = 4000;
 
 type Props = {
+  field?: Ref<HTMLTextAreaElement>;
   draft: string;
   canSend: boolean;
   onWrite: (draft: string) => void;
   onSend: (message: string) => void;
 };
 
-export function MessageField({ draft, canSend, onWrite, onSend }: Props) {
+export function MessageField({
+  field,
+  draft,
+  canSend,
+  onWrite,
+  onSend,
+}: Props) {
   const message = draft.trim();
   // The API counts characters, and `length` counts two for an emoji.
   const length = [...message].length;
@@ -34,24 +41,44 @@ export function MessageField({ draft, canSend, onWrite, onSend }: Props) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <label htmlFor="message">{texts.chat.field}</label>
-      <textarea
-        id="message"
-        className={styles.field}
-        rows={3}
-        value={draft}
-        aria-invalid={tooLong}
-        aria-describedby="message-limit"
-        onChange={(event) => onWrite(event.target.value)}
-        onKeyDown={sendWithEnter}
-      />
+    <form className={styles.form} onSubmit={submit}>
+      <label htmlFor="message" className="visually-hidden">
+        {texts.chat.field}
+      </label>
+      <div className={styles.field}>
+        <textarea
+          ref={field}
+          id="message"
+          rows={1}
+          placeholder={texts.chat.placeholder}
+          value={draft}
+          aria-invalid={tooLong}
+          aria-describedby="message-limit"
+          onChange={(event) => onWrite(event.target.value)}
+          onKeyDown={sendWithEnter}
+        />
+        <button
+          type="submit"
+          className={styles.send}
+          aria-label={texts.chat.send}
+          title={texts.chat.send}
+          disabled={!sendable}
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M10 16V4M4.5 9.5 10 4l5.5 5.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
       <p id="message-limit" role="status">
         {tooLong && texts.chat.tooLong(length, MAX_LENGTH)}
       </p>
-      <button type="submit" disabled={!sendable}>
-        {texts.chat.send}
-      </button>
     </form>
   );
 }

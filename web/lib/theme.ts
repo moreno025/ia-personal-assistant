@@ -1,0 +1,18 @@
+export const THEMES = ["pond", "snow"] as const;
+
+export type Theme = (typeof THEMES)[number];
+
+export const THEME_COOKIE = "theme";
+
+const ONE_YEAR_S = 60 * 60 * 24 * 365;
+
+/** Anybody can write a cookie, so any other value is the default theme. */
+export function readTheme(value: string | undefined): Theme {
+  return THEMES.find((theme) => theme === value) ?? "pond";
+}
+
+/** Change the page at once and remember the theme in this browser. */
+export function applyTheme(theme: Theme): void {
+  document.documentElement.dataset.theme = theme;
+  document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=${ONE_YEAR_S}; samesite=lax`;
+}

@@ -1,8 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import Home from "./page";
+import { texts } from "@/lib/texts";
 
-test("the page shows its title", () => {
-  expect(renderToStaticMarkup(<Home />)).toContain("<h1>Asistente</h1>");
+import HomePage from "./page";
+
+vi.mock("next/headers", () => ({
+  cookies: async () => new Map([["theme", { value: "snow" }]]),
+}));
+vi.mock("@/app/login/actions", () => ({ signOut: vi.fn() }));
+
+test("the server sends the page with the landscape and the remembered theme", async () => {
+  const page = renderToStaticMarkup(await HomePage());
+  expect(page).toContain(`aria-label="${texts.landscape}"`);
+  expect(page).toContain(
+    `aria-label="${texts.theme.names.snow}" aria-pressed="true"`,
+  );
 });

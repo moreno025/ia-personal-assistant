@@ -244,3 +244,40 @@ test("without a connection the message stays and can be retried", async () => {
   await screen.findByText(chat.failures.lost, { exact: false });
   expect(shown()).toEqual(["Hola"]);
 });
+
+test("each reply is announced once, when it finishes", async () => {
+  const reply = openReply();
+  await open({
+    messages: [stored(...exchange("Antes", "Vieja", 0))],
+    chat: [reply.answer],
+  });
+  const announced = () =>
+    screen.getAllByRole("status").map((region) => region.textContent).join("");
+  expect(announced()).toBe("");
+
+  await send("Hola");
+  reply.send({ type: "text", text: "Bue" });
+  await waitFor(() => expect(shown()).toContain("Bue"));
+  expect(announced()).toBe("");
+
+  reply.send({
+    type: "done",
+    reply: "Buenas",
+    created_at: "2026-12-30T20:00:00Z",
+    awaits_deletion: false,
+  });
+  await waitFor(() => expect(announced()).toBe("Buenas"));
+  await user.type(field(), "Otra");
+  expect(announced()).toBe("Buenas");
+});
+
+test("the focus is not lost when the pressed button disappears", async () => {
+  await open({
+    messages: [stored(...exchange("Borra el dentista", "¿Lo borro?", 0, true))],
+    chat: [finished("Hecho")],
+  });
+  await user.click(button(chat.deletion.confirm));
+  expect(document.activeElement).toBe(
+    screen.getByRole("region", { name: chat.title }),
+  );
+});

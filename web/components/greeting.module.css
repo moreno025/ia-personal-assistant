@@ -1,0 +1,35 @@
+.greeting {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+}
+
+.greeting h1 {
+  min-height: 1.15em;
+  font-size: 27px;
+}
+
+.date {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .greeting {
+    top: 26px;
+    left: 30px;
+  }
+
+  .greeting h1 {
+    font-size: 38px;
+  }
+
+  .date {
+    display: block;
+    min-height: 1.5em;
+    margin-top: 6px;
+  }
+
+  .date::first-letter {
+    text-transform: uppercase;
+  }
+}

@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import {
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from "react";
 
 import { loadConversation, retryMessage, sendMessage } from "@/lib/chat/client";
 import {
@@ -16,12 +22,15 @@ import { keepDraft, readDraft } from "@/lib/chat/draft";
 import { texts } from "@/lib/texts";
 
 import styles from "./conversation.module.css";
+import { Koi } from "./koi";
 import { MessageField } from "./message-field";
-import { Reply } from "./reply";
+import { Reply, SpokenReply } from "./reply";
 
 const NEAR_THE_END_PX = 40;
 
-export function Conversation() {
+type Props = { field?: Ref<HTMLTextAreaElement> };
+
+export function Conversation({ field }: Props) {
   const [state, dispatch] = useReducer(reduceConversation, EMPTY_CONVERSATION);
   const { history, messages, turn, draft } = state;
   const list = useRef<HTMLDivElement>(null);
@@ -54,6 +63,11 @@ export function Conversation() {
     void sendMessage(message, dispatch);
   }
 
+  // The button that was pressed disappears, and the focus would be lost with it.
+  function keepFocus() {
+    list.current?.focus({ preventScroll: true });
+  }
+
   const isEmpty =
     history === "ready" && messages.length === 0 && turn.status === "idle";
 
@@ -71,9 +85,16 @@ export function Conversation() {
           <p role="status">{texts.chat.loading}</p>
         )}
         {history === "unavailable" && turn.status !== "expired" && (
-          <div role="alert">
+          <div role="alert" className={styles.notice}>
             <p>{texts.chat.loadFailed}</p>
-            <button type="button" onClick={() => void loadConversation(dispatch)}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => {
+                keepFocus();
+                void loadConversation(dispatch);
+              }}
+            >
               {texts.chat.loadAgain}
             </button>
           </div>
@@ -92,43 +113,61 @@ export function Conversation() {
             />
           )}
         </ol>
-        {turn.status === "replying" && !turn.text && (
-          <p role="status">{texts.chat.thinking}</p>
-        )}
+        <div role="status">
+          {turn.status === "replying" && !turn.text && (
+            <p className={styles.thinking}>
+              <Koi moving />
+              {texts.chat.thinking}
+            </p>
+          )}
+        </div>
         {turn.status === "failed" && (
           <FailedTurn
             turn={turn}
-            onRetry={() =>
-              void retryMessage(turn.message, state.lastStored, dispatch)
-            }
+            onRetry={() => {
+              keepFocus();
+              void retryMessage(turn.message, state.lastStored, dispatch);
+            }}
           />
         )}
         {asksDeletion(state) && (
-          <p>
+          <div className={styles.choices}>
             <button
               type="button"
-              onClick={() => send(texts.chat.deletion.confirmMessage)}
+              className={styles.primary}
+              onClick={() => {
+                keepFocus();
+                send(texts.chat.deletion.confirmMessage);
+              }}
             >
               {texts.chat.deletion.confirm}
             </button>
             <button
               type="button"
-              onClick={() => send(texts.chat.deletion.keepMessage)}
+              className={styles.secondary}
+              onClick={() => {
+                keepFocus();
+                send(texts.chat.deletion.keepMessage);
+              }}
             >
               {texts.chat.deletion.keep}
             </button>
-          </p>
+          </div>
         )}
       </div>
+      <div role="status" className="visually-hidden">
+        {state.announcement && <SpokenReply text={state.announcement} />}
+      </div>
       {turn.status === "expired" && (
-        <p role="alert">
-          {texts.chat.expired}{" "}
-          <Link href="/login" prefetch={false}>
+        <div role="alert" className={`${styles.notice} ${styles.expired}`}>
+          <p>{texts.chat.expired}</p>
+          <Link href="/login" prefetch={false} className={styles.primary}>
             {texts.chat.signIn}
           </Link>
-        </p>
+        </div>
       )}
       <MessageField
+        field={field}
         draft={draft ?? ""}
         canSend={canSend(state)}
         onWrite={(written) => dispatch({ type: "write", draft: written })}
@@ -143,14 +182,14 @@ export function Conversation() {
 
 function MessageItem({ role, text, incomplete }: Message) {
   return (
-    <li>
-      <span className={styles.author}>{texts.chat[role]}</span>
+    <li className={role === "user" ? styles.user : styles.assistant}>
+      <span className="visually-hidden">{texts.chat[role]}</span>
       {role === "user" ? (
         <p className={styles.written}>{text}</p>
       ) : (
         <Reply text={text} />
       )}
-      {incomplete && <p>{texts.chat.incomplete}</p>}
+      {incomplete && <p className={styles.incomplete}>{texts.chat.incomplete}</p>}
     </li>
   );
 }
@@ -162,12 +201,17 @@ type FailedTurnProps = {
 
 function FailedTurn({ turn, onRetry }: FailedTurnProps) {
   return (
-    <div>
+    <div className={styles.notice}>
       <p role="alert">
         {texts.chat.failures[turn.reason]}
         {turn.changesSaved && ` ${texts.chat.changesSaved}`}
       </p>
-      <button type="button" disabled={turn.retrying} onClick={onRetry}>
+      <button
+        type="button"
+        className={styles.primary}
+        disabled={turn.retrying}
+        onClick={onRetry}
+      >
         {turn.retrying ? texts.chat.retrying : texts.chat.retry}
       </button>
     </div>
