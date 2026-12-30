@@ -35,12 +35,12 @@ The user runs every command that changes a database or signs in to the hosted pr
 
 ## 5. Conversation
 
-- [ ] 5.1 Write the reader of the stream in `lib/chat/`; verify with tests lines and accented letters cut in any position, several lines together and an end without a final event
-- [ ] 5.2 Write the reducer of the conversation; verify with tests sending, text, discard, end, failure with and without text, expired session and the last deletion question
-- [ ] 5.3 Write the retry; verify with tests the reply that was stored, the one that was not, and messages that cannot be loaded
-- [ ] 5.4 Create the conversation and the field to write, with thinking, error, retry, expired session and deletion buttons; verify the scenarios of `specs/web-chat/spec.md` with a simulated API
-- [ ] 5.5 Show the replies with safe formatting; verify with a test that an image, HTML and a `javascript:` link are not loaded or run
-- [ ] 5.6 Keep the unsent text and delete it when signing out; verify both with tests
+- [x] 5.1 Write the reader of the stream in `lib/chat/`; verify with tests lines and accented letters cut in any position, several lines together and an end without a final event
+- [x] 5.2 Write the reducer of the conversation; verify with tests sending, text, discard, end, failure with and without text, expired session and the last deletion question
+- [x] 5.3 Write the retry; verify with tests the reply that was stored, the one that was not, and messages that cannot be loaded
+- [x] 5.4 Create the conversation and the field to write, with thinking, error, retry, expired session and deletion buttons; verify the scenarios of `specs/web-chat/spec.md` with a simulated API
+- [x] 5.5 Show the replies with safe formatting; verify with a test that an image, HTML and a `javascript:` link are not loaded or run
+- [x] 5.6 Keep the unsent text and delete it when signing out; verify both with tests
 
 ## 6. Look
 

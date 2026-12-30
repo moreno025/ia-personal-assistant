@@ -1,0 +1,30 @@
+.conversation {
+  display: flex;
+  flex-direction: column;
+  height: 70dvh;
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.author {
+  font-weight: bold;
+}
+
+.written {
+  white-space: pre-wrap;
+}
+
+.field {
+  width: 100%;
+}

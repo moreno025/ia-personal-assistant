@@ -1,14 +1,14 @@
 # Progress
 
 - **Current phase:** 1.4, chat in Next.js with streaming
-- **Active OpenSpec change:** `phase-1-4-web-chat`, approved; groups 1 to 4 of 7 are done
+- **Active OpenSpec change:** `phase-1-4-web-chat`, approved; groups 1 to 5 of 7 are done
 - **Last closed phase:** 1.3, login and single-user access
 
 ## Next step
 
 The UX and UI are decided: see the decisions of 2026-12-30 in `docs/decisions.md`.
 
-Continue with group 5 of `phase-1-4-web-chat`: the conversation. Start with task 5.1, the reader of the stream.
+Continue with group 6 of `phase-1-4-web-chat`: the look. Start with task 6.1, the themes and the fonts.
 
 ## Open problems
 

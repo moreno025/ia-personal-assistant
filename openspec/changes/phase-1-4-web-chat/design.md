@@ -122,14 +122,16 @@ Styles use CSS Modules and variables for the colors. Tailwind is not used: the t
 
 The page remembers the instant of the last stored message that it knows, from `GET /messages` or `done`. Before sending again, it requests the messages:
 
-- If there is a newer one, the message was answered: it shows the stored conversation.
+- If a newer one is this message, it was answered: it shows the stored conversation. Being newer is not enough, because it can be another message, whose reply was lost before or that was sent from another device.
 - If not, it sends the message again.
+
+Nothing can be sent until the stored messages have been loaded, because without that instant a retry could not tell an old message from its own. If the user sends another message instead of retrying, the failed one stays on screen until the page is reloaded.
 
 Alternative: an identifier for each message, stored in the database. It would also cover a message still in progress, but needs a migration. In that case the message could be answered twice; the assistant already looks for existing tasks before creating one. It is reviewed if it happens in real use.
 
 ### 9. Unsent text
 
-The text being written, and a message without an answer when the session expires, are kept in `sessionStorage`: they survive the login screen, disappear with the tab and are deleted when signing out. The conversation is never stored in the browser.
+The text being written, and a message without an answer when the session expires, are kept in `sessionStorage`: they survive the login screen, disappear with the tab and are deleted when signing out. When the session expires, the message returns to the field, before the text being written. The conversation is never stored in the browser.
 
 ### 10. Confirming a deletion
 
@@ -163,7 +165,7 @@ The scripts listen only on `127.0.0.1`, because by default Next.js accepts conne
 
 ### 14. Checks
 
-`scripts/check.py` adds the lint, types and tests of `web/`, and says how to install the packages if they are missing. In GitHub Actions, `npm ci` and `next build` run too. Tests use Vitest.
+`scripts/check.py` adds the lint, types and tests of `web/`, and says how to install the packages if they are missing. In GitHub Actions, `npm ci` and `next build` run too. Tests use Vitest, and those of the conversation simulate the browser with jsdom and Testing Library.
 
 What only a real browser shows (cookies, layout, keyboard, streaming from end to end) is checked by hand in this phase with the local database, following the final tasks. Automated browser tests are proposed when there are more screens.
 
