@@ -52,11 +52,11 @@ The user runs every command that changes a database or signs in to the hosted pr
 
 ## 7. Final check
 
-- [ ] 7.1 Run the check command with and without `--database`, the build and `openspec validate --all --strict`; verify that everything passes
-- [ ] 7.2 With the local database: sign in, converse, create a task, delete it with the buttons, reload, change the theme and sign out; verify that everything works and that neither the log nor the page has tokens
-- [ ] 7.3 Stop the API in the middle of a reply, disconnect the browser in another one and end the session in a third; verify the message of each case, that no text is lost and that retrying does not repeat an answered message
-- [ ] 7.4 The user configures the hosted project only for this test and signs in with their account; verify that a message is answered and that the session renews itself after 15 minutes
-- [ ] 7.5 Update `docs/structure.md` and the status in `README.md`; verify that every path exists
+- [x] 7.1 Run the check command with and without `--database`, the build and `openspec validate --all --strict`; verify that everything passes
+- [x] 7.2 With the local database: sign in, converse, create a task, delete it with the buttons, reload, change the theme and sign out; verify that everything works and that neither the log nor the page has tokens
+- [x] 7.3 Stop the API in the middle of a reply, disconnect the browser in another one and end the session in a third; verify the message of each case, that no text is lost and that retrying does not repeat an answered message
+- [x] 7.4 The user configures the hosted project only for this test and signs in with their account; verify that a message is answered and that the session renews itself after 15 minutes
+- [x] 7.5 Update `docs/structure.md` and the status in `README.md`; verify that every path exists
 
 ## Workflow follow-up
 

@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 1.3 (login and single-user access) is finished. The API runs locally, manages tasks by conversation, stores tasks and messages in a database and only accepts its user. There is no web app yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.4 (web chat) is finished. The user signs in and converses with the assistant from the browser, seeing each reply as it is written. The API manages tasks by conversation, stores tasks and messages in a database and only accepts its user. Everything runs locally: it is not deployed yet. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
@@ -104,7 +104,7 @@ Write the publishable key that `npx supabase@3.7.0 status` shows (`sb_publishabl
 npm run dev --prefix web
 ```
 
-Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. For now there is only the login and a page with the button to sign out.
+Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. On a wide screen, "Hablar" opens the chat; on a narrow one it is always visible. The two round buttons change the theme.
 
 | Variable | Required | Values |
 | --- | --- | --- |
