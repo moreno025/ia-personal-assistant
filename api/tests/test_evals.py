@@ -1,7 +1,7 @@
 """Test the runner of the evals with a fake model: no network, no cost."""
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
@@ -34,6 +34,7 @@ class FakeModel:
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
         if self._task and len(conversation) == 1:
             arguments = {
@@ -55,6 +56,7 @@ class DeletingModel:
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
         if isinstance(conversation[-1], UserMessage):
             call = ToolCall("call", "delete_task", {"task_id": "t1"})
@@ -70,6 +72,7 @@ class BrokenModel:
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
         raise ModelUnavailableError
 

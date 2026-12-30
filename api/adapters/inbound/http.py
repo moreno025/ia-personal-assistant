@@ -1,9 +1,14 @@
 """HTTP adapter: the FastAPI application and its endpoints."""
 
+import datetime as dt
 import logging
-from typing import Annotated
+from collections.abc import Iterator
+from queue import SimpleQueue
+from threading import Thread
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,12 +18,8 @@ from application.access import (
     InvalidSessionError,
     SessionsUnavailableError,
 )
-from application.chat import Chat, IncompleteReplyError
-from application.model import (
-    DataUnavailableError,
-    ModelUnavailableError,
-    ReplyError,
-)
+from application.chat import Chat, ChatEvent, IncompleteReplyError, TextWritten
+from application.model import DataUnavailableError, ReplyError
 
 logger = logging.getLogger(__name__)
 
@@ -31,19 +32,87 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
-class ChatResponse(BaseModel):
-    """Successful response of POST /chat."""
+class MessageResponse(BaseModel):
+    """A stored message, as the user sees it."""
 
+    role: Literal["user", "assistant"]
+    text: str
+    created_at: dt.datetime
+    awaits_deletion: bool
+
+
+class TextEvent(BaseModel):
+    """A piece of the text that the model is writing."""
+
+    type: Literal["text"] = "text"
+    text: str
+
+
+class DiscardEvent(BaseModel):
+    """The text sent so far is not part of the reply."""
+
+    type: Literal["discard"] = "discard"
+
+
+class DoneEvent(BaseModel):
+    """The end of a finished reply, with its complete text."""
+
+    type: Literal["done"] = "done"
     reply: str
+    created_at: dt.datetime
+    awaits_deletion: bool
 
 
-CHANGES_SAVED = (
-    "The assistant failed after saving changes. Check your tasks before trying again"
-)
+class ErrorEvent(BaseModel):
+    """The end of a message without a finished reply."""
+
+    type: Literal["error"] = "error"
+    code: Literal["unavailable", "incomplete"]
+    changes_saved: bool
 
 
-def _http_error(status: int, detail: str, error: ReplyError) -> HTTPException:
-    return HTTPException(status, CHANGES_SAVED if error.changes_saved else detail)
+StreamEvent = TextEvent | DiscardEvent | DoneEvent | ErrorEvent
+
+
+def _start_reply(chat: Chat, message: str) -> Iterator[str]:
+    """Answer in a thread, which finishes even if nobody reads the lines."""
+    events: SimpleQueue[StreamEvent] = SimpleQueue()
+
+    def send(event: ChatEvent) -> None:
+        events.put(
+            TextEvent(text=event.text)
+            if isinstance(event, TextWritten)
+            else DiscardEvent()
+        )
+
+    def answer() -> None:
+        last: StreamEvent = ErrorEvent(code="unavailable", changes_saved=True)
+        try:
+            reply = chat.reply(message, send)
+            last = DoneEvent(
+                reply=reply.text,
+                created_at=reply.created_at.astimezone(dt.UTC),
+                awaits_deletion=reply.awaits_deletion,
+            )
+        except ReplyError as error:
+            last = ErrorEvent(
+                code="incomplete"
+                if isinstance(error, IncompleteReplyError)
+                else "unavailable",
+                changes_saved=error.changes_saved,
+            )
+        finally:
+            events.put(last)
+
+    def lines() -> Iterator[str]:
+        while True:
+            event = events.get()
+            yield event.model_dump_json() + "\n"
+            if isinstance(event, DoneEvent | ErrorEvent):
+                return
+
+    Thread(target=answer, name="chat-reply").start()
+    return lines()
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -82,14 +151,28 @@ def create_app(docs_enabled: bool, chat: Chat, access: Access) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @private.post("/chat")
-    def send_message(request: ChatRequest) -> ChatResponse:
+    @private.post("/chat", response_class=StreamingResponse)
+    def send_message(request: ChatRequest) -> StreamingResponse:
+        """Answer with one JSON event per line, which ends with `done` or `error`."""
+        return StreamingResponse(
+            _start_reply(chat, request.message), media_type="application/x-ndjson"
+        )
+
+    @private.get("/messages")
+    def read_messages() -> list[MessageResponse]:
         try:
-            return ChatResponse(reply=chat.reply(request.message))
-        except (ModelUnavailableError, DataUnavailableError) as error:
-            raise _http_error(503, "The assistant is not available", error) from error
-        except IncompleteReplyError as error:
-            raise _http_error(502, "The assistant could not finish", error) from error
+            messages = chat.recent_messages()
+        except DataUnavailableError as error:
+            raise HTTPException(503, "The messages are not available") from error
+        return [
+            MessageResponse(
+                role=message.role,
+                text=message.text,
+                created_at=message.created_at.astimezone(dt.UTC),
+                awaits_deletion=bool(message.deletion_requests),
+            )
+            for message in messages
+        ]
 
     app.include_router(private)
     return app

@@ -2,7 +2,9 @@
 
 import datetime as dt
 import logging
+import traceback
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from application.history import MessageHistory, StoredMessage
 from application.model import (
@@ -27,6 +29,7 @@ MAX_TOOL_CALLS = 10
 MAX_MODEL_REQUESTS = 6
 UPCOMING_DAYS = 14
 REMEMBERED_MESSAGES = 20
+SHOWN_MESSAGES = 50
 
 INSTRUCTIONS = """\
 You are the personal assistant of a single user.
@@ -70,6 +73,38 @@ class IncompleteReplyError(ReplyError):
     """The model answered, but not with a finished reply."""
 
 
+class UnexpectedReplyError(ReplyError):
+    """Something failed that nobody had foreseen."""
+
+
+@dataclass(frozen=True)
+class TextWritten:
+    """A piece of text that the model has just written."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class TextDiscarded:
+    """The text sent so far is not part of the reply."""
+
+
+ChatEvent = TextWritten | TextDiscarded
+
+
+@dataclass(frozen=True)
+class Reply:
+    """A finished reply, with the instant at which it was stored."""
+
+    text: str
+    created_at: dt.datetime
+    awaits_deletion: bool
+
+
+def ignore_event(event: ChatEvent) -> None:
+    """Do nothing, for those who only need the finished reply."""
+
+
 class Chat:
     """Answer the messages of the user and remember the conversation."""
 
@@ -89,8 +124,13 @@ class Chat:
         self._history = history
         self._now = now
 
-    def reply(self, message: str) -> str:
-        """Return the finished reply and store it, or raise a ReplyError."""
+    def reply(
+        self, message: str, on_event: Callable[[ChatEvent], None] = ignore_event
+    ) -> Reply:
+        """Return the finished reply and store it, or raise a ReplyError.
+
+        `on_event` receives the text while the model writes it.
+        """
         changes_saved = False
         session: ToolSession | None = None
         try:
@@ -107,22 +147,24 @@ class Chat:
             calls_left = MAX_TOOL_CALLS
             input_tokens = output_tokens = 0
             for request in range(1, MAX_MODEL_REQUESTS + 1):
-                reply = self._ask(instructions, conversation)
+                reply = self._ask(instructions, conversation, on_event)
                 input_tokens += reply.input_tokens
                 output_tokens += reply.output_tokens
                 if reply.outcome == "finished" and reply.text.strip():
-                    self._history.add(
-                        StoredMessage("user", message, now),
-                        StoredMessage(
-                            "assistant",
-                            reply.text,
-                            self._now(),
-                            input_tokens,
-                            output_tokens,
-                            session.deletion_requests,
-                        ),
+                    stored = StoredMessage(
+                        "assistant",
+                        reply.text,
+                        self._now(),
+                        input_tokens,
+                        output_tokens,
+                        session.deletion_requests,
                     )
-                    return reply.text
+                    self._history.add(StoredMessage("user", message, now), stored)
+                    return Reply(
+                        stored.text, stored.created_at, bool(stored.deletion_requests)
+                    )
+                if reply.outcome == "tools" and reply.text:
+                    on_event(TextDiscarded())
                 if reply.outcome != "tools" or request == MAX_MODEL_REQUESTS:
                     break
                 results = []
@@ -138,21 +180,33 @@ class Chat:
                 conversation += [reply, ToolResults(tuple(results))]
                 session.results_sent()
             raise IncompleteReplyError
-        except ReplyError as error:
-            error.changes_saved = changes_saved
-            raise
-        except StorageUnavailableError as error:
-            unavailable = DataUnavailableError()
-            unavailable.changes_saved = changes_saved or (
-                session is not None and session.storage_failed_while_changing
+        except Exception as error:
+            failure = _to_reply_error(error)
+            failure.changes_saved = changes_saved or (
+                session is not None and session.failed_while_changing
             )
-            raise unavailable from error
+            if failure is error:
+                raise
+            raise failure from error
+
+    def recent_messages(self) -> list[StoredMessage]:
+        """Return the last messages to show, or raise DataUnavailableError."""
+        try:
+            return self._history.recent(SHOWN_MESSAGES)
+        except StorageUnavailableError as error:
+            raise DataUnavailableError from error
 
     def _ask(
-        self, instructions: Instructions, conversation: list[ConversationItem]
+        self,
+        instructions: Instructions,
+        conversation: list[ConversationItem],
+        on_event: Callable[[ChatEvent], None],
     ) -> ModelReply:
         reply = self._model.generate(
-            instructions, self._tools.definitions, conversation
+            instructions,
+            self._tools.definitions,
+            conversation,
+            lambda text: on_event(TextWritten(text)),
         )
         logger.info(
             "Model reply: outcome=%s input_tokens=%d output_tokens=%d "
@@ -164,6 +218,20 @@ class Chat:
             reply.cache_write_tokens,
         )
         return reply
+
+
+def _to_reply_error(error: Exception) -> ReplyError:
+    if isinstance(error, ReplyError):
+        return error
+    if isinstance(error, StorageUnavailableError):
+        return DataUnavailableError()
+    # Without its message, which could contain private data.
+    logger.error(
+        "Unexpected error: %s\n%s",
+        type(error).__name__,
+        "".join(traceback.format_tb(error.__traceback__)),
+    )
+    return UnexpectedReplyError()
 
 
 def _remember(message: StoredMessage, zone: dt.tzinfo | None) -> ConversationItem:
@@ -178,7 +246,7 @@ def _run(session: ToolSession, call: ToolCall) -> ToolResult:
     name = call.name if call.name in TOOLS else "unknown"
     try:
         result = session.run(call)
-    except StorageUnavailableError:
+    except Exception:
         logger.info("Tool call: name=%s ok=False", name)
         raise
     logger.info("Tool call: name=%s ok=%s", name, not result.is_error)

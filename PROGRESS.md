@@ -1,14 +1,14 @@
 # Progress
 
 - **Current phase:** 1.4, chat in Next.js with streaming
-- **Active OpenSpec change:** none
+- **Active OpenSpec change:** `phase-1-4-web-chat`, approved; groups 1 to 3 of 7 are done
 - **Last closed phase:** 1.3, login and single-user access
 
 ## Next step
 
 The UX and UI are decided: see the decisions of 2026-12-30 in `docs/decisions.md`.
 
-Propose the change for phase 1.4 with `/opsx:propose`. It creates `web/` with the login screen (email and password), which keeps and renews the session, and the chat with streaming. Decide how the web app calls the API and what is shown if a streamed reply fails halfway.
+Continue with group 4 of `phase-1-4-web-chat`: the session in the web app.
 
 ## Open problems
 

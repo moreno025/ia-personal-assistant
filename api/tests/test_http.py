@@ -1,15 +1,22 @@
 """Test the HTTP endpoints without starting a server."""
 
+import asyncio
 import datetime as dt
-from collections.abc import Sequence
+import json
+import threading
+from collections.abc import Callable, Sequence
+from typing import Any
 from uuid import UUID
 
+import httpx2
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
+from starlette.types import ASGIApp, Message
 
-from adapters.inbound.http import CHANGES_SAVED, create_app
+from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import (
@@ -57,25 +64,36 @@ class FakeModel:
         complete: bool = True,
         available: bool = True,
         call: ToolCall | None = None,
+        text_before_call: str = "",
+        error: Exception | None = None,
     ) -> None:
         self.messages: list[str] = []
         self._complete = complete
         self._available = available
         self._call = call
+        self._text_before_call = text_before_call
+        self._error = error
 
     def generate(
         self,
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
         self.messages += [i.text for i in conversation if isinstance(i, UserMessage)]
         if self._call and len(conversation) == 1:
-            return ModelReply("", "tools", 50, 20, (self._call,))
+            if self._text_before_call:
+                on_text(self._text_before_call)
+            return ModelReply(self._text_before_call, "tools", 50, 20, (self._call,))
+        if self._error:
+            raise self._error
         if not self._available:
             raise ModelUnavailableError("private cause")
+        on_text("Hola")
         if not self._complete:
             return ModelReply("Hola", "incomplete", 50, 20)
+        on_text(", ¿qué tal?")
         return ModelReply("Hola, ¿qué tal?", "finished", 50, 20)
 
 
@@ -129,7 +147,7 @@ def open_endpoints(app: FastAPI) -> set[str]:
         for route in iter_route_contexts(app.routes)
         for method in route.methods or {"GET"}
     }
-    assert ("POST", "/chat") in endpoints
+    assert {("POST", "/chat"), ("GET", "/messages")} <= endpoints
     return {
         f"{method} {path}"
         for method, path in endpoints
@@ -213,63 +231,165 @@ def test_documentation_can_be_disabled(
     assert client.get(path).status_code == status
 
 
-def test_chat_returns_only_the_reply() -> None:
+def events_of(response: httpx2.Response) -> list[dict[str, Any]]:
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/x-ndjson"
+    assert response.text.endswith("\n")
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def failed(code: str, changes_saved: bool = False) -> dict[str, Any]:
+    return {"type": "error", "code": code, "changes_saved": changes_saved}
+
+
+def test_chat_sends_the_text_and_then_the_finished_reply() -> None:
     response = create_client().post("/chat", json={"message": "Hola"})
 
-    assert response.status_code == 200
-    assert response.json() == {"reply": "Hola, ¿qué tal?"}
+    assert events_of(response) == [
+        {"type": "text", "text": "Hola"},
+        {"type": "text", "text": ", ¿qué tal?"},
+        {
+            "type": "done",
+            "reply": "Hola, ¿qué tal?",
+            "created_at": "2030-01-15T18:00:00Z",
+            "awaits_deletion": False,
+        },
+    ]
+
+
+def test_chat_discards_the_text_written_before_a_tool() -> None:
+    model = FakeModel(call=CREATE, text_before_call="Voy a\nguardarlo")
+
+    events = events_of(create_client(model).post("/chat", json={"message": "Hola"}))
+
+    assert events[:2] == [
+        {"type": "text", "text": "Voy a\nguardarlo"},
+        {"type": "discard"},
+    ]
+    assert events[-1]["reply"] == "Hola, ¿qué tal?"
 
 
 @pytest.mark.parametrize(
-    ("model", "status", "detail"),
+    ("model", "last"),
     [
-        (FakeModel(available=False), 503, "The assistant is not available"),
-        (FakeModel(complete=False), 502, "The assistant could not finish"),
+        (FakeModel(available=False), failed("unavailable")),
+        (FakeModel(complete=False), failed("incomplete")),
+        (FakeModel(available=False, call=CREATE), failed("unavailable", True)),
+        (FakeModel(complete=False, call=CREATE), failed("incomplete", True)),
+        (FakeModel(available=False, call=VIEW), failed("unavailable")),
+        (FakeModel(error=RuntimeError("private cause")), failed("unavailable")),
+        (
+            FakeModel(error=RuntimeError("private cause"), call=CREATE),
+            failed("unavailable", True),
+        ),
     ],
 )
-def test_chat_errors_do_not_reveal_the_cause(
-    model: FakeModel, status: int, detail: str
+def test_failures_are_the_last_event_and_do_not_reveal_the_cause(
+    model: FakeModel, last: dict[str, Any]
 ) -> None:
-    response = create_client(model).post("/chat", json={"message": "Hola"})
+    events = events_of(create_client(model).post("/chat", json={"message": "Hola"}))
 
-    assert response.status_code == status
-    assert response.json() == {"detail": detail}
+    assert events[-1] == last
+    assert {event["type"] for event in events[:-1]} <= {"text"}
 
 
 @pytest.mark.parametrize(
-    ("model", "status", "detail"),
-    [
-        (FakeModel(available=False, call=CREATE), 503, "after saving changes"),
-        (FakeModel(complete=False, call=CREATE), 502, "after saving changes"),
-        (FakeModel(available=False, call=VIEW), 503, "is not available"),
-    ],
+    ("fails_reading", "call", "changes_saved"),
+    [(True, CREATE, False), (False, None, False), (False, CREATE, True)],
 )
-def test_chat_errors_tell_if_changes_were_saved(
-    model: FakeModel, status: int, detail: str
+def test_unavailable_data_ends_the_stream(
+    fails_reading: bool, call: ToolCall | None, changes_saved: bool
 ) -> None:
-    response = create_client(model).post("/chat", json={"message": "Hola"})
+    model = FakeModel(call=call)
+    client = create_client(model, history=BrokenHistory(fails_reading))
 
-    assert response.status_code == status
-    assert detail in response.json()["detail"]
+    events = events_of(client.post("/chat", json={"message": "Hola"}))
+
+    assert events[-1] == failed("unavailable", changes_saved)
+    assert (model.messages == []) is fails_reading
 
 
-@pytest.mark.parametrize(
-    ("fails_reading", "call", "detail"),
-    [
-        (True, CREATE, "The assistant is not available"),
-        (False, None, "The assistant is not available"),
-        (False, CREATE, CHANGES_SAVED),
-    ],
-)
-def test_unavailable_data_is_a_503_without_the_cause(
-    fails_reading: bool, call: ToolCall | None, detail: str
-) -> None:
-    client = create_client(FakeModel(call=call), history=BrokenHistory(fails_reading))
+class SlowModel(FakeModel):
+    """Write the beginning of a reply and wait before finishing it."""
 
-    response = client.post("/chat", json={"message": "Hola"})
+    def __init__(self) -> None:
+        super().__init__()
+        self.may_finish = threading.Event()
 
-    assert response.status_code == 503
-    assert response.json() == {"detail": detail}
+    def generate(
+        self,
+        instructions: Instructions,
+        tools: Sequence[ToolDefinition],
+        conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
+    ) -> ModelReply:
+        on_text("Hola")
+        if not self.may_finish.wait(timeout=5):
+            raise ModelUnavailableError
+        return ModelReply("Hola, ¿qué tal?", "finished", 50, 20)
+
+
+def send_to(app: ASGIApp, on_chunk: Callable[[bytes], None]) -> None:
+    """Send a message as a server would: the test client waits until the end."""
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "method": "POST",
+        "path": "/chat",
+        "raw_path": b"/chat",
+        "query_string": b"",
+        "headers": [
+            (b"authorization", b"Bearer mine"),
+            (b"content-type", b"application/json"),
+        ],
+    }
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b'{"message": "Hola"}'}
+
+    async def send(message: Message) -> None:
+        if message.get("body"):
+            on_chunk(message["body"])
+
+    async def run() -> None:
+        await app(scope, receive, send)
+
+    asyncio.run(run())
+
+
+def test_text_arrives_before_the_model_finishes() -> None:
+    model = SlowModel()
+    chunks: list[bytes] = []
+
+    def on_chunk(chunk: bytes) -> None:
+        chunks.append(chunk)
+        model.may_finish.set()
+
+    send_to(create_client(model).app, on_chunk)
+
+    assert [json.loads(chunk)["type"] for chunk in chunks] == ["text", "done"]
+
+
+def test_reply_is_stored_even_if_the_client_disconnects() -> None:
+    stored = threading.Event()
+
+    class WatchedHistory(MemoryHistory):
+        def add(self, question: StoredMessage, reply: StoredMessage) -> None:
+            super().add(question, reply)
+            stored.set()
+
+    model, history = SlowModel(), WatchedHistory()
+
+    def disconnect(chunk: bytes) -> None:
+        raise OSError
+
+    with pytest.raises(ClientDisconnect):
+        send_to(create_client(model, history=history).app, disconnect)
+    assert history.recent(20) == []
+    model.may_finish.set()
+
+    assert stored.wait(timeout=5)
+    assert [m.text for m in history.recent(20)] == ["Hola", "Hola, ¿qué tal?"]
 
 
 @pytest.mark.parametrize(
@@ -293,3 +413,68 @@ def test_chat_accepts_the_longest_message_without_the_spaces_around_it() -> None
 
     assert response.status_code == 200
     assert model.messages == ["a" * 4000]
+
+
+def test_messages_are_the_last_50_from_oldest_to_newest() -> None:
+    history = MemoryHistory()
+    for number in range(30):
+        history.add(
+            StoredMessage("user", f"P{number}", NOW),
+            StoredMessage("assistant", f"R{number}", NOW),
+        )
+
+    response = create_client(history=history).get("/messages")
+
+    assert response.status_code == 200
+    texts = [message["text"] for message in response.json()]
+    assert len(texts) == 50
+    assert (texts[0], texts[-1]) == ("P5", "R29")
+
+
+def test_messages_have_only_what_the_user_sees() -> None:
+    history = MemoryHistory()
+    madrid = dt.timezone(dt.timedelta(hours=1))
+    history.add(
+        StoredMessage("user", "Borra el dentista", NOW.astimezone(madrid)),
+        StoredMessage("assistant", "¿Lo borro?", NOW, 2500, 40, ("private-id",)),
+    )
+
+    response = create_client(history=history).get("/messages")
+
+    assert response.json() == [
+        {
+            "role": "user",
+            "text": "Borra el dentista",
+            "created_at": "2030-01-15T18:00:00Z",
+            "awaits_deletion": False,
+        },
+        {
+            "role": "assistant",
+            "text": "¿Lo borro?",
+            "created_at": "2030-01-15T18:00:00Z",
+            "awaits_deletion": True,
+        },
+    ]
+
+
+def test_there_can_be_no_messages_yet() -> None:
+    response = create_client().get("/messages")
+
+    assert (response.status_code, response.json()) == (200, [])
+
+
+def test_reply_and_stored_message_have_the_same_instant() -> None:
+    client = create_client()
+
+    done = events_of(client.post("/chat", json={"message": "Hola"}))[-1]
+
+    assert client.get("/messages").json()[-1]["created_at"] == done["created_at"]
+
+
+def test_messages_are_unavailable_without_the_database() -> None:
+    client = create_client(history=BrokenHistory(fails_reading=True))
+
+    response = client.get("/messages")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "The messages are not available"}

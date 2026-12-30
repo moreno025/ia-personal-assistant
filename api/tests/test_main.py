@@ -1,14 +1,17 @@
 """Test that the entry point connects the configuration and the application."""
 
 import datetime as dt
+import json
 import logging
 import runpy
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -30,6 +33,12 @@ from config import Settings
 USER_ID = "00000000-0000-4000-8000-00000000000a"
 SESSION = {"Authorization": "Bearer test-token"}
 MAIN = Path(__file__).resolve().parent.parent / "main.py"
+
+
+def last_event(response: httpx2.Response) -> dict[str, Any]:
+    """Return the event that ends the stream."""
+    event: dict[str, Any] = json.loads(response.text.splitlines()[-1])
+    return event
 
 
 @pytest.fixture(autouse=True)
@@ -110,6 +119,7 @@ def test_chat_uses_the_configured_key_and_model(
             instructions: Instructions,
             tools: Sequence[ToolDefinition],
             conversation: Sequence[ConversationItem],
+            on_text: Callable[[str], None],
         ) -> ModelReply:
             return ModelReply(self._text, "finished", 1, 1)
 
@@ -118,7 +128,7 @@ def test_chat_uses_the_configured_key_and_model(
     client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
 
     response = client.post("/chat", json={"message": "Hola"})
-    assert response.json() == {"reply": "test-key test-model"}
+    assert last_event(response)["reply"] == "test-key test-model"
 
 
 def test_a_task_created_in_a_message_appears_in_the_next_one(
@@ -147,6 +157,7 @@ def test_a_task_created_in_a_message_appears_in_the_next_one(
             instructions: Instructions,
             tools: Sequence[ToolDefinition],
             conversation: Sequence[ConversationItem],
+            on_text: Callable[[str], None],
         ) -> ModelReply:
             last = conversation[-1]
             if isinstance(last, UserMessage):
@@ -160,7 +171,7 @@ def test_a_task_created_in_a_message_appears_in_the_next_one(
     client.post("/chat", json={"message": "create"})
     response = client.post("/chat", json={"message": "view"})
 
-    assert "Dentista" in response.json()["reply"]
+    assert "Dentista" in last_event(response)["reply"]
 
 
 @pytest.mark.parametrize("status", [201, 400])
@@ -189,7 +200,9 @@ def test_log_has_nothing_private_when_using_supabase(
             instructions: Instructions,
             tools: Sequence[ToolDefinition],
             conversation: Sequence[ConversationItem],
+            on_text: Callable[[str], None],
         ) -> ModelReply:
+            on_text("respuesta privada")
             return ModelReply("respuesta privada", "finished", 1, 1)
 
     create = supabase_client.create_supabase_client
@@ -204,7 +217,7 @@ def test_log_has_nothing_private_when_using_supabase(
 
     response = client.post("/chat", json={"message": "mensaje privado"})
 
-    assert response.status_code == (200 if status == 201 else 503)
+    assert last_event(response)["type"] == ("done" if status == 201 else "error")
     assert [request.method for request in requests] == ["GET", "POST"]
     assert "Model reply" in caplog.text
     for private in (

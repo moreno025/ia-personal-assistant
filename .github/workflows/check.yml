@@ -16,13 +16,28 @@ jobs:
       - uses: actions/checkout@v7.0.1
       # Pinned to a commit: a tag could be moved to different code.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # npm ci fails if package-lock.json does not match package.json.
+      - run: npm ci --prefix web
       # --locked fails if uv.lock does not match pyproject.toml.
       - run: uv run --locked --project api python scripts/check.py
+      - run: npm run build --prefix web
 
   database:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # npm ci fails if package-lock.json does not match package.json.
+      - run: npm ci --prefix web
       - run: npx --yes supabase@3.7.0 start
       - run: uv run --locked --project api python scripts/check.py --database

@@ -1,6 +1,6 @@
 """Port of the AI model and the types it shares with the chat and its tools."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -107,6 +107,10 @@ class ChatModel(Protocol):
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
-        """Continue the conversation, or raise ModelUnavailableError."""
+        """Continue the conversation, or raise ModelUnavailableError.
+
+        `on_text` receives each piece of the text as soon as it is written.
+        """
         ...

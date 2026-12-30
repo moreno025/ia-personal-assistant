@@ -6,3 +6,6 @@ __pycache__/
 .venv/
 .mypy_cache/
 .pytest_cache/
+.next/
+next-env.d.ts
+*.tsbuildinfo

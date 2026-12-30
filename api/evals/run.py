@@ -7,7 +7,7 @@ Usage, from the root of the repository:
 import argparse
 import io
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -45,8 +45,9 @@ class RecordingModel:
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
-        reply = self._model.generate(instructions, tools, conversation)
+        reply = self._model.generate(instructions, tools, conversation, on_text)
         self.replies.append(reply)
         return reply
 
@@ -93,7 +94,7 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
 
     problems = []
     try:
-        reply = chat.reply(case.message)
+        reply = chat.reply(case.message).text
     except ReplyError as error:
         reply = ""
         problems.append(f"no reply: {type(error).__name__}")

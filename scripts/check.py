@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 API = ROOT / "api"
+WEB = ROOT / "web"
 SCRIPTS = str(ROOT / "scripts")
 SUPABASE = "supabase@3.7.0"
 
@@ -25,6 +26,7 @@ CHECKS: dict[str, list[str]] = {
     "types": ["mypy", ".", SCRIPTS],
     "tests": ["pytest", "-q"],
 }
+WEB_CHECKS = ["lint", "types", "test"]
 
 
 def main() -> int:
@@ -41,6 +43,7 @@ def main() -> int:
         result = subprocess.run([sys.executable, "-m", *command], cwd=API)
         if result.returncode != 0:
             failed.append(name)
+    failed += check_web()
     if database:
         failed += check_database()
 
@@ -49,6 +52,24 @@ def main() -> int:
         return 1
     print("\nAll checks passed")
     return 0
+
+
+def check_web() -> list[str]:
+    """Run the checks of the web app and return what failed."""
+    npm = shutil.which("npm")
+    if npm is None:
+        print("\n== web ==\nnpm was not found: install Node.js 24")
+        return ["web"]
+    if not (WEB / "node_modules").is_dir():
+        print("\n== web ==\nInstall the packages first: npm ci --prefix web")
+        return ["web"]
+    failed = []
+    for name in WEB_CHECKS:
+        print(f"\n== web {name} ==", flush=True)
+        result = subprocess.run([npm, "run", name], cwd=WEB, stdin=subprocess.DEVNULL)
+        if result.returncode != 0:
+            failed.append(f"web {name}")
+    return failed
 
 
 def check_database() -> list[str]:

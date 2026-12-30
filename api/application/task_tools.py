@@ -22,7 +22,6 @@ from pydantic import (
 )
 
 from application.model import ToolCall, ToolDefinition, ToolResult
-from application.storage import StorageUnavailableError
 from application.tasks import TaskNotFoundError, Tasks
 from domain.task import InvalidTaskError, Task, TaskStatus
 
@@ -260,7 +259,7 @@ class ToolSession:
 
     def __init__(self, tasks: Tasks, confirmable: Iterable[str] = ()) -> None:
         self._context = ToolContext(tasks, frozenset(confirmable))
-        self.storage_failed_while_changing = False
+        self.failed_while_changing = False
 
     @property
     def deletion_requests(self) -> tuple[str, ...]:
@@ -303,8 +302,8 @@ class ToolSession:
             DeletionNotConfirmedError,
         ) as error:
             return _error(call, str(error))
-        except StorageUnavailableError:
-            self.storage_failed_while_changing = tool.changes_data
+        except Exception:
+            self.failed_while_changing = tool.changes_data
             raise
         return ToolResult(
             call_id=call.id,

@@ -65,6 +65,7 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF2 | Create, move, complete and query tasks and agenda by conversation and from the dashboard | 1 |
 | RF3 | Organize the day: the assistant proposes and the user confirms before saving | 1 |
 | RF4 | Change language on request; practice mode with a level, with 1 or 2 corrections per message at most | 1 |
+| RF20 | Interface in Spanish or English, chosen by the user separately from the language in which the assistant replies | 1 |
 | RF5 | Level of casualness when speaking (formal, buddy, unfiltered), adjustable in the dashboard and by conversation | 1 |
 | RF6 | Nightly review at the chosen time, with a push notification: done, not done, optional reason, what is moved or discarded | 1 |
 | RF7 | Goals: ask for deadline, current level, purpose and available hours; say whether they fit in the schedule and give alternatives if not | 2 |
@@ -87,7 +88,7 @@ The app is for personal use and is not open to the public. This applies from sta
 - **Calculations in code:** free hours and dates are calculated by Python, not by the model.
 - **Security:** a single authorized user, token validated on every endpoint, RLS on every table and keys only on the server.
 - **Time zone:** `Europe/Madrid` by default and configurable; instants stored in UTC, and the date and time of tasks as in the user's calendar.
-- **Interface language:** Spanish.
+- **Interface language:** Spanish by default, and English from phase 1.6.
 - **Cost:** free plans at first; record tokens per request and set a spending limit with the model provider.
 - **Portability:** the assistant logic does not depend on Vercel or the web, so that it can move to a Raspberry Pi.
 - **Mobile first:** installable PWA. On iPhone, push notifications require adding it to the home screen.
@@ -199,7 +200,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.3 | Login and single-user access | Without a valid session, endpoints return 401 or 403 |
 | 1.4 | Chat in Next.js with streaming | It is possible to converse from the browser |
 | 1.5 | Tasks and agenda dashboard, and `plan_day` | Tasks can be seen and edited; the plan is confirmed before saving |
-| 1.6 | Language, practice mode and casualness | They change on request and are kept |
+| 1.6 | Language of the assistant and of the interface, practice mode and casualness | They change on request and are kept; the interface can be used in English |
 | 1.7 | Deployment, PWA and Vercel protection | It installs on the phone, works with the PC off and is private |
 | 1.8 | Nightly review | The review is saved at the chosen time |
 | 1.9 | Push notifications | The notification reaches the phone with the app closed |

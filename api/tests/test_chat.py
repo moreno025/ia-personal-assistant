@@ -3,7 +3,7 @@
 import datetime as dt
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -11,7 +11,17 @@ import pytest
 
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_tasks import MemoryTasks
-from application.chat import INSTRUCTIONS, Chat, IncompleteReplyError, describe_dates
+from application.chat import (
+    INSTRUCTIONS,
+    Chat,
+    ChatEvent,
+    IncompleteReplyError,
+    Reply,
+    TextDiscarded,
+    TextWritten,
+    UnexpectedReplyError,
+    describe_dates,
+)
 from application.history import StoredMessage
 from application.model import (
     AssistantMessage,
@@ -66,12 +76,15 @@ class FakeModel:
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
         assert len(tools) == 5
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
             raise reply
+        if reply.text:
+            on_text(reply.text)
         return reply
 
     def last_results(self) -> ToolResults:
@@ -98,7 +111,7 @@ def titles(tasks: Tasks) -> list[str]:
 def test_returns_the_reply_when_no_tool_is_needed(tasks: Tasks) -> None:
     model = FakeModel(finished())
 
-    assert create_chat(model, tasks).reply("Hola") == "Hola, ¿qué tal?"
+    assert create_chat(model, tasks).reply("Hola").text == "Hola, ¿qué tal?"
     assert len(model.received) == 1
 
 
@@ -312,7 +325,9 @@ def test_runs_the_tool_and_returns_only_the_final_text(tasks: Tasks) -> None:
     first = asks_for(create())
     model = FakeModel(first, finished("Guardado"))
 
-    assert create_chat(model, tasks).reply("Mañana dentista a las 10") == "Guardado"
+    reply = create_chat(model, tasks).reply("Mañana dentista a las 10")
+
+    assert reply.text == "Guardado"
 
     assert titles(tasks) == ["Dentista"]
     conversation = model.received[1][1]
@@ -326,7 +341,7 @@ def test_a_tool_can_use_the_result_of_the_previous_one(tasks: Tasks) -> None:
     complete = ToolCall("done", "complete_task", {"task_id": task.id})
     model = FakeModel(asks_for(view()), asks_for(complete), finished("Hecho"))
 
-    assert create_chat(model, tasks).reply("Ya fui al dentista") == "Hecho"
+    assert create_chat(model, tasks).reply("Ya fui al dentista").text == "Hecho"
 
     assert [len(conversation) for _, conversation in model.received] == [1, 3, 5]
     assert tasks.agenda(TOMORROW, TOMORROW)[0].status == "done"
@@ -499,3 +514,83 @@ def test_done_tasks_do_not_stop_a_new_one(tasks: Tasks) -> None:
     create_chat(model, tasks).reply("Mañana compra")
 
     assert len(titles(tasks)) == 2
+
+
+def test_discard_separates_the_text_before_a_tool_from_the_reply(
+    tasks: Tasks,
+) -> None:
+    model = FakeModel(asks_for(create()), finished("Guardado"))
+    events: list[ChatEvent] = []
+
+    reply = create_chat(model, tasks).reply("Mañana dentista", events.append)
+
+    assert events == [TextWritten("Voy"), TextDiscarded(), TextWritten("Guardado")]
+    assert reply == Reply("Guardado", NOW, awaits_deletion=False)
+
+
+def test_there_is_no_discard_if_a_tool_comes_without_text(tasks: Tasks) -> None:
+    silent = ModelReply("", "tools", 50, 20, (create(),))
+    events: list[ChatEvent] = []
+
+    create_chat(FakeModel(silent, finished("Guardado")), tasks).reply(
+        "Mañana dentista", events.append
+    )
+
+    assert events == [TextWritten("Guardado")]
+
+
+def test_text_of_the_sixth_request_is_also_discarded(tasks: Tasks) -> None:
+    model = FakeModel(*[asks_for(view()) for _ in range(6)])
+    events: list[ChatEvent] = []
+
+    with pytest.raises(IncompleteReplyError):
+        create_chat(model, tasks).reply("Mañana muchas cosas", events.append)
+
+    assert events == [TextWritten("Voy"), TextDiscarded()] * 6
+
+
+def test_reply_tells_if_it_waits_for_a_deletion_and_when_it_was_stored(
+    tasks: Tasks,
+) -> None:
+    task = tasks.create("Dentista", TOMORROW)
+    model = FakeModel(asks_for(deletion(task)), finished("¿La borro?"), finished())
+    history = MemoryHistory()
+    times = iter(NOW + dt.timedelta(minutes=minute) for minute in range(4))
+    chat = Chat(model, TaskTools(tasks), history, lambda: next(times))
+
+    asked = chat.reply("Borra el dentista")
+
+    assert asked.awaits_deletion
+    assert titles(tasks) == ["Dentista"]
+    assert asked.created_at == history.recent(1)[0].created_at
+    assert asked.created_at == NOW + dt.timedelta(minutes=1)
+    assert not chat.reply("¿Qué tiempo hace?").awaits_deletion
+
+
+@pytest.mark.parametrize(
+    ("broken", "call", "changes_saved"),
+    [("save", create(), True), ("between", view(), False)],
+)
+def test_unexpected_error_tells_if_something_may_have_changed(
+    broken: str,
+    call: ToolCall,
+    changes_saved: bool,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    private = "dato privado"
+
+    def fail(*_: object) -> None:
+        raise RuntimeError(private)
+
+    repository = MemoryTasks()
+    setattr(repository, broken, fail)
+    model = FakeModel(asks_for(call), finished())
+
+    with pytest.raises(UnexpectedReplyError) as error:
+        create_chat(model, Tasks(repository, lambda: NOW)).reply("Mañana dentista")
+
+    assert error.value.changes_saved is changes_saved
+    assert "Unexpected error: RuntimeError" in caplog.text
+    assert "in fail" in caplog.text
+    assert private not in caplog.text

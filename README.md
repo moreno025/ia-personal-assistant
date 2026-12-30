@@ -17,7 +17,8 @@ A personal AI companion that organizes the day, helps to meet goals and encourag
 You need:
 
 - [uv](https://docs.astral.sh/uv/). It installs Python 3.13 or later if it is missing.
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [Node.js](https://nodejs.org) 20 or later, for the local database.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), for the local database.
+- [Node.js](https://nodejs.org) 24, for the web app and the local database.
 
 ### Start the database
 
@@ -72,7 +73,9 @@ uv run --directory api python get_token.py
 
 In the documentation, press "Authorize", paste the token and confirm. It lasts one hour in the local database and 15 minutes in the hosted project; then the API responds 401 and you need another one. A token gives access to your data: do not share it.
 
-To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete and delete tasks; before deleting, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database. If the response is a 503 error, the terminal shows the cause.
+To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete and delete tasks; before deleting, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database.
+
+The response has one event per line. `text` is a piece of the reply, `discard` means that the text before it is not part of the reply, and the last line is always `done`, with the whole reply, or `error`. In that case the terminal shows the cause, and `changes_saved` tells whether something may already be saved. This page waits until the end to show them, after the notice "can't parse JSON", which is not an error.
 
 | Variable | Required | Values |
 | --- | --- | --- |
@@ -88,9 +91,10 @@ To use the hosted database, change the last three. In its dashboard, sign-up mus
 
 ### Check the code
 
-Run every check (format, lint, types and tests) from the root of the repository:
+Run every check (format, lint, types and tests) from the root of the repository. The first command installs the packages of the web app and is only needed once:
 
 ```bash
+npm ci --prefix web
 uv run --project api python scripts/check.py
 ```
 
@@ -117,7 +121,7 @@ npx supabase@3.7.0 migration up
 
 ### Evaluate the assistant
 
-The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks. Run them after changing the instructions, the tools or the model. A full run costs about 0.07 USD, so the command above does not include them:
+The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks. Run them after changing the instructions, the tools or the model. A full run costs about 0.10 USD, so the command above does not include them:
 
 ```bash
 uv run --directory api python -m evals.run

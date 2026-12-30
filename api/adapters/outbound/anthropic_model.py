@@ -1,11 +1,11 @@
 """Outbound adapter: replies written by the models of Anthropic."""
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Literal, cast
 
 from anthropic import Anthropic, APIError, APIStatusError, DefaultHttpxClient
-from anthropic.types import ContentBlockParam, MessageParam, ToolParam
+from anthropic.types import ContentBlockParam, Message, MessageParam, ToolParam
 
 from application.model import (
     AssistantMessage,
@@ -51,10 +51,12 @@ class AnthropicModel:
         instructions: Instructions,
         tools: Sequence[ToolDefinition],
         conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
     ) -> ModelReply:
         """Continue the conversation, or raise ModelUnavailableError."""
+        response: Message | None = None
         try:
-            response = self._client.messages.create(
+            with self._client.messages.stream(
                 model=self._model,
                 max_tokens=MAX_TOKENS,
                 output_config={"effort": "low"},
@@ -71,7 +73,13 @@ class AnthropicModel:
                 cache_control={"type": "ephemeral"},
                 tools=[_tool_param(tool) for tool in tools],
                 messages=[_message_param(item) for item in conversation],
-            )
+            ) as stream:
+                for event in stream:
+                    if event.type == "message_start":
+                        # The SDK completes this same object with each event.
+                        response = stream.current_message_snapshot
+                    elif event.type == "text":
+                        on_text(event.text)
         except APIStatusError as error:
             logger.error(
                 "Model request rejected: status=%d type=%s request_id=%s message=%s",
@@ -80,24 +88,33 @@ class AnthropicModel:
                 error.request_id,
                 error.message,
             )
+            _log_unfinished(response)
             raise ModelUnavailableError from error
         except APIError as error:
             logger.error(
                 "Model request failed: %s: %s", type(error).__name__, error.message
             )
+            _log_unfinished(response)
             raise ModelUnavailableError from error
+        except ValueError as error:
+            # Its message can contain the arguments of a tool, which are private.
+            logger.error("Model response not valid: %s", type(error).__name__)
+            _log_unfinished(response)
+            raise ModelUnavailableError from error
+        if response is None or response.stop_reason is None:
+            logger.error("Model response ended before it was finished")
+            _log_unfinished(response)
+            raise ModelUnavailableError
 
         outcome = _outcome(response.stop_reason)
-        usage = response.usage
-        cache_read = usage.cache_read_input_tokens or 0
-        cache_write = usage.cache_creation_input_tokens or 0
+        input_tokens, cache_read, cache_write = _input_tokens(response)
         return ModelReply(
             text="".join(
                 block.text for block in response.content if block.type == "text"
             ),
             outcome=outcome,
-            input_tokens=usage.input_tokens + cache_read + cache_write,
-            output_tokens=usage.output_tokens,
+            input_tokens=input_tokens,
+            output_tokens=response.usage.output_tokens,
             cache_read_tokens=cache_read,
             cache_write_tokens=cache_write,
             # The calls of an unfinished response can be cut off.
@@ -108,6 +125,28 @@ class AnthropicModel:
             ),
             provider_content=response.content,
         )
+
+
+def _input_tokens(response: Message) -> tuple[int, int, int]:
+    """Return the total, those read from the cache and those written to it."""
+    usage = response.usage
+    read = usage.cache_read_input_tokens or 0
+    written = usage.cache_creation_input_tokens or 0
+    return usage.input_tokens + read + written, read, written
+
+
+def _log_unfinished(response: Message | None) -> None:
+    if response is None:
+        return
+    input_tokens, cache_read, cache_write = _input_tokens(response)
+    logger.info(
+        "Unfinished model response: input_tokens=%d output_tokens=%d "
+        "cache_read_tokens=%d cache_write_tokens=%d",
+        input_tokens,
+        response.usage.output_tokens,
+        cache_read,
+        cache_write,
+    )
 
 
 def _outcome(stop_reason: str | None) -> Literal["finished", "tools", "incomplete"]:
