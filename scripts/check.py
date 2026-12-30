@@ -27,6 +27,12 @@ CHECKS: dict[str, list[str]] = {
     "tests": ["pytest", "-q"],
 }
 WEB_CHECKS = ["lint", "types", "test"]
+# Invented: Next.js validates its configuration even to generate types.
+WEB_CONFIG = {
+    "API_URL": "http://127.0.0.1:8000",
+    "SUPABASE_URL": "http://127.0.0.1:55321",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_example",
+}
 
 
 def main() -> int:
@@ -66,7 +72,12 @@ def check_web() -> list[str]:
     failed = []
     for name in WEB_CHECKS:
         print(f"\n== web {name} ==", flush=True)
-        result = subprocess.run([npm, "run", name], cwd=WEB, stdin=subprocess.DEVNULL)
+        result = subprocess.run(
+            [npm, "run", name],
+            cwd=WEB,
+            env=os.environ | WEB_CONFIG,
+            stdin=subprocess.DEVNULL,
+        )
         if result.returncode != 0:
             failed.append(f"web {name}")
     return failed

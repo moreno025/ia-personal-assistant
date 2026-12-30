@@ -54,7 +54,11 @@ Pages cannot write cookies while they are drawn, which is why `proxy.ts` is need
 
 A failure of the network while renewing is not an expired session: it becomes a 503 and the cookies stay. Only a rejection by Supabase becomes a 401.
 
-After signing in, the first request to the API confirms that the account is the authorized one. A 403 closes the session. `USER_ID` is not copied to the web app, so there is one place that decides.
+The library needs two corrections for this. It retries for almost 30 seconds, so every attempt together has a limit of 5. And it deletes the session after a 429, which is temporary, so a 429 is read as a 503.
+
+`proxy.ts` checks the signature of the token with the public keys, because anybody can write a cookie. It only redirects visits: a Server Action is a `POST` to its page, and redirecting it would repeat it in another one.
+
+After signing in, the first request to the API confirms that the account is the authorized one. A 401 or 403 of the API closes the session, also later: otherwise the login would send the visitor back to the chat. If the API does not respond, the user enters and the chat says so. `USER_ID` is not copied to the web app, so there is one place that decides.
 
 ### 3. Requests from other sites
 
@@ -105,7 +109,7 @@ On Vercel, whether the function keeps running after the client leaves must be ch
 | `app/page.tsx`, `app/login/` | The two screens |
 | `app/api/chat/route.ts`, `app/api/messages/route.ts` | Calls to the API |
 | `proxy.ts` | Session on pages |
-| `lib/server/` | Configuration, session and API client; marked with `server-only` |
+| `lib/server/` | Configuration, session and API client; marked with `server-only`, except the configuration, which `next.config.ts` also loads |
 | `lib/chat/` | Reading of the stream and state of the conversation, in plain TypeScript |
 | `lib/texts/` | Texts of the interface, one file per language |
 | `components/` | Landscape, koi, conversation, field to write, theme button |
@@ -152,6 +156,10 @@ Alternative: a translation library. It adds language in the addresses, plurals a
 ### 13. Configuration
 
 `API_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are read and validated in one file, loaded from `next.config.ts` so that a mistake prevents starting. None uses the prefix `NEXT_PUBLIC_`, which would send it to the browser. `web/.env.example` documents them, and `.gitignore` already covers the local copy.
+
+`next typegen` and `next build` load that file too, so the check command and the workflow give them invented values. Alternatives: validating only when the server starts, which would build a wrong deployment without a warning; or a variable that skips the validation, which could reach production.
+
+The scripts listen only on `127.0.0.1`, because by default Next.js accepts connections from the whole network.
 
 ### 14. Checks
 

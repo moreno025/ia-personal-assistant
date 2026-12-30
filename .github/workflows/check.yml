@@ -25,7 +25,12 @@ jobs:
       - run: npm ci --prefix web
       # --locked fails if uv.lock does not match pyproject.toml.
       - run: uv run --locked --project api python scripts/check.py
+      # Invented values: Next.js validates its configuration to build.
       - run: npm run build --prefix web
+        env:
+          API_URL: http://127.0.0.1:8000
+          SUPABASE_URL: http://127.0.0.1:55321
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_example
 
   database:
     runs-on: ubuntu-latest

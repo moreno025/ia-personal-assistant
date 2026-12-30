@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 
+import { texts } from "@/lib/texts";
+
 export const metadata: Metadata = {
-  title: "Asistente",
+  title: texts.appName,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

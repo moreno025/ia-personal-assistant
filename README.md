@@ -89,6 +89,31 @@ The response has one event per line. `text` is a piece of the reply, `discard` m
 
 To use the hosted database, change the last three. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds. Do not deploy the API yet: that is phase 1.7.
 
+### Start the web app
+
+The web app calls the API, so keep the database and the API running. From the root of the repository, install its packages and create its local configuration. Git ignores `web/.env.local`.
+
+```bash
+npm ci --prefix web
+cp web/.env.example web/.env.local
+```
+
+Write the publishable key that `npx supabase@3.7.0 status` shows (`sb_publishable_...`) in `SUPABASE_PUBLISHABLE_KEY`. The addresses of the example are already the local ones. Start it:
+
+```bash
+npm run dev --prefix web
+```
+
+Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. For now there is only the login and a page with the button to sign out.
+
+| Variable | Required | Values |
+| --- | --- | --- |
+| `API_URL` | Yes | Address of the API. It must use HTTPS, except in the local machine |
+| `SUPABASE_URL` | Yes | The same address as in the API |
+| `SUPABASE_PUBLISHABLE_KEY` | Yes | Publishable key of the project (`sb_publishable_...`). With the secret one the web app does not start |
+
+The web app does not start or build if one of them is missing or not valid, and the error names it without its value. Restart it after changing them.
+
 ### Check the code
 
 Run every check (format, lint, types and tests) from the root of the repository. The first command installs the packages of the web app and is only needed once:

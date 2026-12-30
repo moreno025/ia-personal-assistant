@@ -25,13 +25,13 @@ The user runs every command that changes a database or signs in to the hosted pr
 
 ## 4. Session in the web app
 
-- [ ] 4.1 Read and validate the configuration and create `web/.env.example`; verify with tests a missing variable, an address without HTTPS and a secret key, and that no error shows a value
-- [ ] 4.2 Create the session client with its cookies and `proxy.ts`; verify with tests the redirections, the renewal, a rejected session and a login service that does not respond
-- [ ] 4.3 Create `lib/texts/es.ts` and the lint rule against texts written in the components; verify that the check fails with one and names its file
-- [ ] 4.4 Create the login screen and the actions to sign in and sign out; verify with tests the four results of signing in, and in the browser that the cookies are `HttpOnly`
-- [ ] 4.5 Create the Route Handlers of the chat and the messages; verify with a simulated API the token, the untouched stream, the renewed cookies, the statuses 401, 403 and 503, and the rejection of another origin and another content type
-- [ ] 4.6 Add the headers against indexing and embedding; verify them on both screens
-- [ ] 4.7 Document in `README.md` how to configure and start the web app, and record the session in cookies in `docs/decisions.md`; verify the steps from a clean copy of the example
+- [x] 4.1 Read and validate the configuration and create `web/.env.example`; verify with tests a missing variable, an address without HTTPS and a secret key, and that no error shows a value
+- [x] 4.2 Create the session client with its cookies and `proxy.ts`; verify with tests the redirections, the renewal, a rejected session and a login service that does not respond
+- [x] 4.3 Create `lib/texts/es.ts` and the lint rule against texts written in the components; verify that the check fails with one and names its file
+- [x] 4.4 Create the login screen and the actions to sign in and sign out; verify with tests the four results of signing in, and in the browser that the cookies are `HttpOnly`
+- [x] 4.5 Create the Route Handlers of the chat and the messages; verify with a simulated API the token, the untouched stream, the renewed cookies, the statuses 401, 403 and 503, and the rejection of another origin and another content type
+- [x] 4.6 Add the headers against indexing and embedding; verify them on both screens
+- [x] 4.7 Document in `README.md` how to configure and start the web app, and record the session in cookies in `docs/decisions.md`; verify the steps from a clean copy of the example
 
 ## 5. Conversation
 
