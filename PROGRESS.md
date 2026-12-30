@@ -6,6 +6,8 @@
 
 ## Next step
 
+The UX and UI are decided: see the decisions of 2026-12-30 in `docs/decisions.md`.
+
 Propose the change for phase 1.4 with `/opsx:propose`. It creates `web/` with the login screen (email and password), which keeps and renews the session, and the chat with streaming. Decide how the web app calls the API and what is shown if a streamed reply fails halfway.
 
 ## Open problems

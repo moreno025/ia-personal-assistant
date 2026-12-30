@@ -73,6 +73,13 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF10 | Animated character with idle, listening, thinking and speaking states | 3 |
 | RF11 | Client on an ESP32-S3 smartwatch or keychain, with the same memory and tools | 4 |
 | RF12 | Search everything the user has given the assistant before replying (RAG), and say so when it finds nothing | After stage 1 |
+| RF13 | Know the user: remember tastes, concerns and things they want to do. The user can see, correct and delete what is remembered | After stage 1 |
+| RF14 | Phrase of the day: the user gives phrases to the assistant and the app shows one each day | After stage 1 |
+| RF15 | Goals also cover projects, trips, the year and the bucket list. Each one keeps why it matters, in the user's words, and the assistant recalls it when the user slows down | 2 |
+| RF16 | Habits, routines, challenges, workouts and meals. Completed habits make the cherry tree bloom; a missed day never withers it | 2 |
+| RF17 | Notes and journal, with a question from the assistant | After stage 2 |
+| RF18 | Library and learning: books read, and recommendations based on them and on the user's interests | After stage 2 |
+| RF19 | More seasonal themes (cherry blossom and maple) and a more detailed illustration, with small animations | After stage 1 |
 
 ## Non-functional requirements
 
@@ -205,6 +212,9 @@ Each row is one conversation. It is closed when its criterion is met.
 | 2.2 | Goals and feasibility | It asks for deadline, level, purpose and hours; if it does not fit, it gives alternatives |
 | 2.3 | Weekly replanning | It adjusts the plan and points out what is postponed |
 | 2.4 | Weekly analysis | It meets the criteria of its section |
+| 2.5 | Habits and cherry tree | A habit completed by conversation or in the app makes the tree bloom |
+
+The requirements marked as "after" a stage are split into phases when that stage is finished.
 
 ### Stage 3: voice and character
 
@@ -299,6 +309,7 @@ It is also worth reviewing published skills before using them: the Supabase ones
 
 ## Open decisions
 
+- [x] UX and UI of the app: screens, navigation and look. See [decisions.md](decisions.md)
 - [ ] Character name
 - [ ] Appearance and animation style
 - [ ] Base personality
