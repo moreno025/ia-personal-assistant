@@ -8,11 +8,15 @@ import { texts } from "@/lib/texts";
 import type { Theme } from "@/lib/theme";
 
 import { Conversation } from "./conversation";
+import { Day } from "./day";
 import { Greeting } from "./greeting";
 import styles from "./home.module.css";
 import { Koi } from "./koi";
 import { SignOut } from "./sign-out";
 import { ThemeButton } from "./theme-button";
+import { useAgenda } from "./use-agenda";
+
+const TABS = ["chat", "day"] as const;
 
 type Props = {
   theme: Theme;
@@ -20,7 +24,10 @@ type Props = {
 };
 
 export function Home({ theme, landscape }: Props) {
-  // Only matters on a wide screen: on a narrow one the chat is always visible.
+  const agenda = useAgenda();
+  // Only matters on a narrow screen.
+  const [tab, setTab] = useState<(typeof TABS)[number]>("chat");
+  // Only matters on a wide screen.
   const [chatOpen, setChatOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
@@ -37,7 +44,11 @@ export function Home({ theme, landscape }: Props) {
   }
 
   return (
-    <div className={styles.home} data-chat={chatOpen ? "open" : "closed"}>
+    <div
+      className={styles.home}
+      data-chat={chatOpen ? "open" : "closed"}
+      data-tab={tab}
+    >
       <header className={styles.bar}>
         <nav className={styles.wide} aria-label={texts.sections}>
           <Link href="/" aria-current="page" className={styles.section}>
@@ -50,9 +61,14 @@ export function Home({ theme, landscape }: Props) {
         </div>
       </header>
       <main className={styles.main}>
-        <div className={styles.scene}>
-          <div className={styles.landscape}>{landscape}</div>
-          <Greeting />
+        <div className={styles.center}>
+          <div className={styles.scene}>
+            <div className={styles.landscape}>{landscape}</div>
+            <Greeting />
+          </div>
+          <div className={styles.day}>
+            <Day controls={agenda} />
+          </div>
           <button
             ref={openButton}
             type="button"
@@ -75,9 +91,21 @@ export function Home({ theme, landscape }: Props) {
                 <SignOut />
               </div>
             </div>
-            <Conversation field={field} />
+            <Conversation field={field} onReplyEnd={() => void agenda.reload()} />
           </div>
         </div>
+        <nav className={styles.tabs} aria-label={texts.sections}>
+          {TABS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-current={tab === name ? "page" : undefined}
+              onClick={() => setTab(name)}
+            >
+              {texts.tabs[name]}
+            </button>
+          ))}
+        </nav>
       </main>
     </div>
   );

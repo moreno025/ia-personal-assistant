@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  type ReactNode,
   type Ref,
   useEffect,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import {
 import { loadConversation, retryMessage, sendMessage } from "@/lib/chat/client";
 import {
   asksDeletion,
+  asksPlan,
   canSend,
   EMPTY_CONVERSATION,
   type Message,
@@ -24,13 +26,18 @@ import { texts } from "@/lib/texts";
 import styles from "./conversation.module.css";
 import { Koi } from "./koi";
 import { MessageField } from "./message-field";
+import { PlanCard } from "./plan-card";
 import { Reply, SpokenReply } from "./reply";
 
 const NEAR_THE_END_PX = 40;
 
-type Props = { field?: Ref<HTMLTextAreaElement> };
+type Props = {
+  field?: Ref<HTMLTextAreaElement>;
+  /** Called when a reply ends, well or badly. */
+  onReplyEnd?: () => void;
+};
 
-export function Conversation({ field }: Props) {
+export function Conversation({ field, onReplyEnd }: Props) {
   const [state, dispatch] = useReducer(reduceConversation, EMPTY_CONVERSATION);
   const { history, messages, turn, draft } = state;
   const list = useRef<HTMLDivElement>(null);
@@ -60,12 +67,17 @@ export function Conversation({ field }: Props) {
 
   function send(message: string) {
     followsEnd.current = true;
-    void sendMessage(message, dispatch);
+    void sendMessage(message, dispatch).then(onReplyEnd);
   }
 
   // The button that was pressed disappears, and the focus would be lost with it.
   function keepFocus() {
     list.current?.focus({ preventScroll: true });
+  }
+
+  function choose(message: string) {
+    keepFocus();
+    send(message);
   }
 
   const isEmpty =
@@ -102,7 +114,16 @@ export function Conversation({ field }: Props) {
         {isEmpty && <p>{texts.chat.empty}</p>}
         <ol className={styles.list}>
           {messages.map((message, position) => (
-            <MessageItem key={position} {...message} />
+            <MessageItem
+              key={position}
+              {...message}
+              planActions={
+                asksPlan(state) &&
+                position === messages.length - 1 && (
+                  <Choices texts={texts.chat.plan} onChoose={choose} />
+                )
+              }
+            />
           ))}
           {"message" in turn && <MessageItem role="user" text={turn.message} />}
           {"text" in turn && turn.text && (
@@ -126,37 +147,23 @@ export function Conversation({ field }: Props) {
             turn={turn}
             onRetry={() => {
               keepFocus();
-              void retryMessage(turn.message, state.lastStored, dispatch);
+              void retryMessage(
+                turn.message,
+                state.lastStored,
+                dispatch,
+              ).then(onReplyEnd);
             }}
           />
         )}
         {asksDeletion(state) && (
-          <div className={styles.choices}>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={() => {
-                keepFocus();
-                send(texts.chat.deletion.confirmMessage);
-              }}
-            >
-              {texts.chat.deletion.confirm}
-            </button>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => {
-                keepFocus();
-                send(texts.chat.deletion.keepMessage);
-              }}
-            >
-              {texts.chat.deletion.keep}
-            </button>
-          </div>
+          <Choices texts={texts.chat.deletion} onChoose={choose} />
         )}
       </div>
       <div role="status" className="visually-hidden">
         {state.announcement && <SpokenReply text={state.announcement} />}
+        {state.announcement && asksPlan(state) && (
+          <p>{texts.chat.plan.announcement}</p>
+        )}
       </div>
       {turn.status === "expired" && (
         <div role="alert" className={`${styles.notice} ${styles.expired}`}>
@@ -180,7 +187,15 @@ export function Conversation({ field }: Props) {
   );
 }
 
-function MessageItem({ role, text, incomplete }: Message) {
+type MessageItemProps = Message & { planActions?: ReactNode };
+
+function MessageItem({
+  role,
+  text,
+  incomplete,
+  plan,
+  planActions,
+}: MessageItemProps) {
   return (
     <li className={role === "user" ? styles.user : styles.assistant}>
       <span className="visually-hidden">{texts.chat[role]}</span>
@@ -189,8 +204,35 @@ function MessageItem({ role, text, incomplete }: Message) {
       ) : (
         <Reply text={text} />
       )}
+      {plan && <PlanCard plan={plan} actions={planActions} />}
       {incomplete && <p className={styles.incomplete}>{texts.chat.incomplete}</p>}
     </li>
+  );
+}
+
+type ChoicesProps = {
+  texts: Record<"confirm" | "confirmMessage" | "keep" | "keepMessage", string>;
+  onChoose: (message: string) => void;
+};
+
+function Choices({ texts, onChoose }: ChoicesProps) {
+  return (
+    <div className={styles.choices}>
+      <button
+        type="button"
+        className={styles.primary}
+        onClick={() => onChoose(texts.confirmMessage)}
+      >
+        {texts.confirm}
+      </button>
+      <button
+        type="button"
+        className={styles.secondary}
+        onClick={() => onChoose(texts.keepMessage)}
+      >
+        {texts.keep}
+      </button>
+    </div>
   );
 }
 

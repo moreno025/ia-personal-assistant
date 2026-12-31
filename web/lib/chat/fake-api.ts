@@ -2,16 +2,28 @@ import { vi } from "vitest";
 
 import type { StoredMessage } from "./conversation";
 import type { StreamEvent } from "./events";
+import type { Plan } from "./plan";
 
 type Answer = () => Response | Promise<Response>;
 
-/** Simulate the Route Handlers of the chat. The last answer of each one is repeated. */
-export function fakeApi(answers: { messages?: Answer[]; chat?: Answer[] }) {
+type Tasks = { answer: (path: string, init?: RequestInit) => Promise<Response> };
+
+/**
+ * Simulate the Route Handlers of the chat. The last answer of each one is repeated.
+ * The requests of the tasks go to `tasks`.
+ */
+export function fakeApi(
+  answers: { messages?: Answer[]; chat?: Answer[] },
+  tasks?: Tasks,
+) {
   const pending = { messages: [], chat: [], ...answers };
   const calls: string[] = [];
   const sent: string[] = [];
 
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (tasks && /^\/api\/(agenda|tasks)/.test(path)) {
+      return tasks.answer(path, init);
+    }
     calls.push(path);
     if (path === "/api/chat") {
       sent.push((JSON.parse(String(init?.body)) as { message: string }).message);
@@ -24,6 +36,35 @@ export function fakeApi(answers: { messages?: Answer[]; chat?: Answer[] }) {
   });
   return { calls, sent };
 }
+
+export const PLAN: Plan = {
+  date: "2027-01-13",
+  start: "09:00",
+  end: "21:00",
+  entries: [
+    {
+      title: "Dentista",
+      time: "10:00",
+      duration_minutes: null,
+      fixed: true,
+      duration_proposed: false,
+    },
+    {
+      title: "Comprar leche",
+      time: "12:00",
+      duration_minutes: 30,
+      fixed: false,
+      duration_proposed: true,
+    },
+    {
+      title: "Gimnasio",
+      time: "18:00",
+      duration_minutes: 90,
+      fixed: false,
+      duration_proposed: false,
+    },
+  ],
+};
 
 export const status = (code: number) => () => new Response(null, { status: code });
 
@@ -62,6 +103,7 @@ export function exchange(
   reply: string,
   minute: number,
   awaits_deletion = false,
+  plan: Plan | null = null,
 ): [StoredMessage, StoredMessage] {
   const at = (second: number) => new Date(Date.UTC(2026, 11, 30, 18, minute, second));
   return [
@@ -70,12 +112,14 @@ export function exchange(
       text: message,
       created_at: at(0).toISOString(),
       awaits_deletion: false,
+      plan: null,
     },
     {
       role: "assistant",
       text: reply,
       created_at: at(5).toISOString(),
       awaits_deletion,
+      plan,
     },
   ];
 }

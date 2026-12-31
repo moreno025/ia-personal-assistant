@@ -9,6 +9,7 @@ import {
   fakeApi,
   noConnection,
   openReply,
+  PLAN,
   status,
   stored,
 } from "@/lib/chat/fake-api";
@@ -40,6 +41,7 @@ const finished = (reply: string, awaits_deletion = false) =>
     reply,
     created_at: "2026-12-30T20:00:00Z",
     awaits_deletion,
+    plan: null,
   });
 
 async function open(answers: Parameters<typeof fakeApi>[0]) {
@@ -190,6 +192,61 @@ test.each([
   expect(screen.queryByRole("button", { name })).toBeNull();
 });
 
+const planned = () =>
+  stored(...exchange("Organízame mañana", "¿Lo guardo?", 0, false, PLAN));
+
+test("a plan is a card with its day, its hours and its tasks in order", async () => {
+  await open({ messages: [planned()] });
+  const card = screen.getByRole("group", {
+    name: chat.plan.title("miércoles, 13 de enero"),
+  });
+  expect(within(card).getByText(chat.plan.hours("09:00", "21:00"))).toBeDefined();
+  expect(
+    within(within(card).getByRole("list"))
+      .getAllByRole("listitem")
+      .map((item) => [...item.querySelectorAll("span")].at(-1)?.textContent),
+  ).toEqual([chat.plan.fixed, chat.plan.proposedDuration("30 min"), "1 h 30 min"]);
+  expect(card.textContent).toMatch(/10:00Dentista.*12:00Comprar leche.*18:00Gimnasio/);
+});
+
+test.each([
+  [chat.plan.confirm, chat.plan.confirmMessage],
+  [chat.plan.keep, chat.plan.keepMessage],
+])("the button %s answers the plan, which stays without buttons", async (name, message) => {
+  const api = await open({ messages: [planned()], chat: [finished("Hecho")] });
+  await user.click(button(name));
+  await screen.findByText("Hecho", { selector: "li *" });
+  expect(api.sent).toEqual([message]);
+  expect(screen.getByRole("group")).toBeDefined();
+  expect(screen.queryByRole("button", { name: chat.plan.confirm })).toBeNull();
+  expect(screen.queryByRole("button", { name: chat.plan.keep })).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole("region", { name: chat.title }),
+  );
+});
+
+test("a new plan is announced, but not the one that was already there", async () => {
+  const announced = () =>
+    screen.getAllByRole("status").map((region) => region.textContent).join(" ");
+  await open({
+    messages: [planned()],
+    chat: [
+      events({
+        type: "done",
+        reply: "Otro plan",
+        created_at: "2026-12-30T20:00:00Z",
+        awaits_deletion: false,
+        plan: PLAN,
+      }),
+    ],
+  });
+  expect(announced()).not.toContain(chat.plan.announcement);
+  await send("El gimnasio más tarde");
+  await waitFor(() => expect(announced()).toContain(chat.plan.announcement));
+  expect(screen.getAllByRole("group")).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: chat.plan.confirm })).toHaveLength(1);
+});
+
 test("the text that is not sent survives a reload", async () => {
   await open({ messages: [stored()] });
   await user.type(field(), "A medias");
@@ -265,6 +322,7 @@ test("each reply is announced once, when it finishes", async () => {
     reply: "Buenas",
     created_at: "2026-12-30T20:00:00Z",
     awaits_deletion: false,
+    plan: null,
   });
   await waitFor(() => expect(announced()).toBe("Buenas"));
   await user.type(field(), "Otra");

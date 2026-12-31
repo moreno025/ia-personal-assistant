@@ -11,6 +11,7 @@ const events: StreamEvent[] = [
     reply: "Mañana, sí 🌸",
     created_at: "2026-12-30T18:00:00Z",
     awaits_deletion: false,
+    plan: null,
   },
 ];
 const bytes = new TextEncoder().encode(

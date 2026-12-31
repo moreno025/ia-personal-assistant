@@ -2,23 +2,27 @@ import "server-only";
 
 import { type NextRequest, NextResponse } from "next/server";
 
+import { isRejection } from "@/lib/agenda/agenda";
+
 import { readConfig } from "./config";
 import { readSession, RequestCookies, signOut } from "./session";
 
 const HEADERS_DEADLINE_MS = 15_000;
 
+type ApiRequest = { method: string; body?: string };
+
 /** Call the API with the token of the user, or return null if it does not respond. */
 export async function callApi(
   path: string,
   accessToken: string,
-  body?: string,
+  { method, body }: ApiRequest = { method: "GET" },
 ): Promise<Response | null> {
   const deadline = new AbortController();
   // Only until the headers arrive: a reply can take longer to be written.
   const timer = setTimeout(() => deadline.abort(), HEADERS_DEADLINE_MS);
   try {
     return await fetch(`${readConfig().apiUrl}${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -57,18 +61,60 @@ export async function forwardToApi(
   if (session.status === "none") return answer(401);
   if (session.status === "unavailable") return answer(503);
 
-  const response = await callApi(path, session.accessToken, body);
+  const response = await callApi(path, session.accessToken, {
+    method: request.method,
+    body,
+  });
   if (response?.ok) {
     return answer(
-      200,
+      response.status,
       response.body,
       response.headers.get("Content-Type") ?? undefined,
     );
   }
-  await response?.body?.cancel();
+  const code = response?.status === 422 ? await readRejection(response) : null;
+  if (code) return answer(422, JSON.stringify({ code }), "application/json");
+  if (!response?.bodyUsed) await response?.body?.cancel();
   if (response?.status === 401 || response?.status === 403) {
     await signOut(cookies);
     return answer(response.status);
   }
-  return answer(response?.status === 422 ? 422 : 503);
+  const isKnown = response?.status === 404 || response?.status === 422;
+  return answer(isKnown ? response.status : 503);
+}
+
+/** Like `forwardToApi`, for what changes something: only the app can request it. */
+export async function forwardChange(
+  request: NextRequest,
+  path: string,
+): Promise<Response> {
+  if (!comesFromTheApp(request)) return new Response(null, { status: 403 });
+  if (request.method === "DELETE") return forwardToApi(request, path);
+  if (!isJson(request)) return new Response(null, { status: 415 });
+  return forwardToApi(request, path, await request.text());
+}
+
+/** Return the code of a rule that the page can explain, and nothing else. */
+async function readRejection(response: Response): Promise<string | null> {
+  try {
+    const { detail } = (await response.json()) as {
+      detail?: { code?: unknown };
+    };
+    return isRejection(detail?.code) ? detail.code : null;
+  } catch {
+    return null;
+  }
+}
+
+function comesFromTheApp(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  return (
+    origin !== null && URL.canParse(origin) && new URL(origin).host === host
+  );
+}
+
+function isJson(request: NextRequest): boolean {
+  const type = request.headers.get("content-type")?.split(";")[0].trim();
+  return type?.toLowerCase() === "application/json";
 }

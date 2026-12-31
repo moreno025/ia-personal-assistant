@@ -1,3 +1,5 @@
+import type { Plan } from "./plan";
+
 /** One line of the reply of the API. */
 export type StreamEvent =
   | { type: "text"; text: string }
@@ -7,6 +9,7 @@ export type StreamEvent =
       reply: string;
       created_at: string;
       awaits_deletion: boolean;
+      plan: Plan | null;
     }
   | {
       type: "error";

@@ -26,6 +26,7 @@ const done = events({
   reply: "Guardado",
   created_at: answered[1].created_at,
   awaits_deletion: false,
+  plan: null,
 });
 
 function conversation() {

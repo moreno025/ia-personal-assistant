@@ -12,9 +12,13 @@
 }
 
 .main {
-  display: flex;
+  display: grid;
   height: 100%;
-  flex-direction: column;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+.center {
+  display: contents;
 }
 
 .scene {
@@ -30,10 +34,36 @@
   inset: 74px 0 0;
 }
 
+.day,
 .panel {
   min-height: 0;
-  flex: 1;
+  grid-area: 2 / 1;
   background: var(--card);
+}
+
+/* Unlike `display: none`, this keeps the position of the conversation. */
+[data-tab="chat"] .day,
+[data-tab="day"] .panel {
+  visibility: hidden;
+}
+
+.tabs {
+  display: flex;
+  padding: 0 8px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--soft);
+  background: var(--card);
+}
+
+.tabs button {
+  min-height: 52px;
+  flex: 1;
+  color: var(--muted);
+}
+
+.tabs [aria-current] {
+  box-shadow: inset 0 3px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .chat {
@@ -69,6 +99,10 @@
   }
 
   .landscape {
+    display: none;
+  }
+
+  .home:has(textarea:focus) .tabs {
     display: none;
   }
 }
@@ -118,15 +152,39 @@
   }
 
   .main {
+    display: flex;
     min-width: 0;
     flex: 1;
-    flex-direction: row;
+  }
+
+  .tabs {
+    display: none;
+  }
+
+  .center {
+    position: relative;
+    display: block;
+    min-width: 0;
+    flex: 1;
   }
 
   .scene {
-    height: auto;
-    min-width: 0;
-    flex: 1;
+    height: 100%;
+  }
+
+  [data-tab] .day {
+    position: absolute;
+    top: 124px;
+    bottom: 24px;
+    left: 30px;
+    width: min(460px, calc(100% - 230px));
+    border-radius: 18px;
+    overflow: hidden;
+    visibility: visible;
+  }
+
+  [data-chat="open"] .day {
+    width: min(460px, calc(100% - 60px));
   }
 
   .landscape {
@@ -153,7 +211,7 @@
     box-shadow: 0 0 0 2px var(--card);
   }
 
-  .panel {
+  [data-tab] .panel {
     width: 0;
     flex: none;
     overflow: hidden;
@@ -164,7 +222,7 @@
     width: 350px;
   }
 
-  [data-chat="open"] .panel {
+  [data-chat="open"][data-tab] .panel {
     width: 350px;
     visibility: visible;
   }
@@ -184,5 +242,13 @@
 
   [data-chat="open"] .panel {
     transition: width 0.3s;
+  }
+}
+
+/* With the chat open there is little room left for the day. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  [data-tab][data-chat="open"] .day {
+    left: 12px;
+    width: calc(100% - 24px);
   }
 }

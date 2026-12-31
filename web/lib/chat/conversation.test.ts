@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   asksDeletion,
+  asksPlan,
   canSend,
   type Conversation,
   type ConversationEvent,
@@ -9,6 +10,7 @@ import {
   reduceConversation,
   type StoredMessage,
 } from "./conversation";
+import { exchange, PLAN } from "./fake-api";
 
 const question: StoredMessage[] = [
   {
@@ -16,12 +18,14 @@ const question: StoredMessage[] = [
     text: "Borra el dentista",
     created_at: "2026-12-30T18:00:00Z",
     awaits_deletion: false,
+    plan: null,
   },
   {
     role: "assistant",
     text: "¿Borro el dentista?",
     created_at: "2026-12-30T18:00:02Z",
     awaits_deletion: true,
+    plan: null,
   },
 ];
 
@@ -37,6 +41,7 @@ const done: ConversationEvent = {
   reply: "Buenas",
   created_at: "2026-12-30T19:00:00Z",
   awaits_deletion: false,
+  plan: null,
 };
 const lost: ConversationEvent = { type: "failed", reason: "lost" };
 
@@ -169,6 +174,33 @@ test("only the last question about a deletion is asked", () => {
   expect(asksDeletion([send, done].reduce(reduceConversation, asked))).toBe(false);
   expect(
     asksDeletion(after(ready, send, { ...done, awaits_deletion: true })),
+  ).toBe(true);
+});
+
+test("only the plan of the last reply can be confirmed, and the old one stays", () => {
+  const planned = after(ready, send, { ...done, plan: PLAN });
+  expect(planned.messages.at(-1)?.plan).toEqual(PLAN);
+  expect(asksPlan(planned)).toBe(true);
+  expect(asksPlan(reduceConversation(planned, send))).toBe(false);
+  expect(asksPlan([send, lost].reduce(reduceConversation, planned))).toBe(false);
+
+  const later = [send, done].reduce(reduceConversation, planned);
+  expect(asksPlan(later)).toBe(false);
+  expect(later.messages.map(({ plan }) => plan)).toEqual([
+    undefined,
+    PLAN,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("a plan is kept after a reload and when a retry finds its reply", () => {
+  const messages = exchange("Organízame mañana", "¿Lo guardo?", 0, false, PLAN);
+  expect(asksPlan(after({ type: "loaded", messages }))).toBe(true);
+  expect(
+    asksPlan(
+      after(ready, send, lost, { type: "retry" }, { type: "answered", messages }),
+    ),
   ).toBe(true);
 });
 

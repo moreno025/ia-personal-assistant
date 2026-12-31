@@ -1,4 +1,5 @@
 import type { StreamEvent } from "./events";
+import type { Plan } from "./plan";
 
 /** A message as the API stores it. */
 export type StoredMessage = {
@@ -6,12 +7,14 @@ export type StoredMessage = {
   text: string;
   created_at: string;
   awaits_deletion: boolean;
+  plan: Plan | null;
 };
 
 export type Message = {
   role: "user" | "assistant";
   text: string;
   incomplete?: boolean;
+  plan?: Plan;
 };
 
 export type Failure = "unavailable" | "incomplete" | "lost";
@@ -155,7 +158,11 @@ export function reduceConversation(
           messages: [
             ...state.messages,
             { role: "user", text: message },
-            { role: "assistant", text: event.reply },
+            {
+              role: "assistant",
+              text: event.reply,
+              plan: event.plan ?? undefined,
+            },
           ],
           lastStored: event.created_at,
           awaitsDeletion: event.awaits_deletion,
@@ -206,12 +213,21 @@ export function asksDeletion({ awaitsDeletion, turn }: Conversation): boolean {
   return awaitsDeletion && turn.status === "idle";
 }
 
+/** Whether the last message proposes a plan, which can still be confirmed. */
+export function asksPlan({ messages, turn }: Conversation): boolean {
+  return messages.at(-1)?.plan !== undefined && turn.status === "idle";
+}
+
 function show(state: Conversation, stored: StoredMessage[]): Conversation {
   const last = stored.at(-1);
   return {
     ...state,
     history: "ready",
-    messages: stored.map(({ role, text }) => ({ role, text })),
+    messages: stored.map(({ role, text, plan }) => ({
+      role,
+      text,
+      plan: plan ?? undefined,
+    })),
     lastStored: last?.created_at ?? null,
     awaitsDeletion: last?.awaits_deletion ?? false,
     turn: { status: "idle" },

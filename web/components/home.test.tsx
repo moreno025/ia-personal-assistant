@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { fakeApi, openReply, stored } from "@/lib/chat/fake-api";
+import { fakeDialogs, fakeTasks, task, TODAY } from "@/lib/agenda/fake-tasks";
+import { events, fakeApi, openReply, status, stored } from "@/lib/chat/fake-api";
 import { texts } from "@/lib/texts";
 
 import { Home } from "./home";
@@ -14,7 +15,10 @@ const user = userEvent.setup();
 const field = () => screen.getByLabelText<HTMLTextAreaElement>(texts.chat.field);
 const press = (name: string) => user.click(screen.getByRole("button", { name }));
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  fakeDialogs();
+});
 
 afterEach(() => {
   cleanup();
@@ -23,7 +27,7 @@ afterEach(() => {
 });
 
 test("the focus goes to the field when the chat opens, and back when it closes", async () => {
-  fakeApi({ messages: [stored()] });
+  fakeApi({ messages: [stored()] }, fakeTasks());
   render(<Home theme="pond" landscape={null} />);
   await press(texts.chat.open);
   expect(document.activeElement).toBe(field());
@@ -35,7 +39,7 @@ test("the focus goes to the field when the chat opens, and back when it closes",
 
 test("closing the chat does not interrupt a reply", async () => {
   const reply = openReply();
-  fakeApi({ messages: [stored()], chat: [reply.answer] });
+  fakeApi({ messages: [stored()], chat: [reply.answer] }, fakeTasks());
   render(<Home theme="pond" landscape={null} />);
   await press(texts.chat.open);
   await waitFor(() => expect(screen.queryByText(texts.chat.loading)).toBeNull());
@@ -49,19 +53,93 @@ test("closing the chat does not interrupt a reply", async () => {
   expect(await screen.findByText("Uno y dos")).toBeDefined();
 });
 
-test("there are no entries for functions that do not exist yet", () => {
-  fakeApi({ messages: [stored()] });
+test("the entries are only the chat and the day", () => {
+  fakeApi({ messages: [stored()] }, fakeTasks());
   render(<Home theme="pond" landscape={null} />);
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     texts.home,
   ]);
+  const tabs = screen.getAllByRole("navigation").at(-1)!;
+  expect(
+    within(tabs).getAllByRole("button").map((button) => button.textContent),
+  ).toEqual([texts.tabs.chat, texts.tabs.day]);
 });
 
 test("the greeting and the date change with the hour of the device", () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 30, 23, 59) });
-  fakeApi({ messages: [stored()] });
+  fakeApi({ messages: [stored()] }, fakeTasks());
   render(<Home theme="pond" landscape={null} />);
   expect(screen.getByText("miércoles, 30 de diciembre")).toBeDefined();
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("jueves, 31 de diciembre")).toBeDefined();
+});
+
+async function openHome(...answers: Parameters<typeof fakeApi>) {
+  fakeApi(...answers);
+  render(<Home theme="pond" landscape={null} />);
+  await waitFor(() => expect(screen.queryByText(texts.chat.loading)).toBeNull());
+}
+
+test("changing the tab does not interrupt a reply", async () => {
+  const reply = openReply();
+  await openHome({ messages: [stored()], chat: [reply.answer] }, fakeTasks());
+  const tab = (name: string) => screen.getByRole("button", { name });
+  expect(tab(texts.tabs.chat).getAttribute("aria-current")).toBe("page");
+  await user.type(field(), "Hola{Enter}");
+  reply.send({ type: "text", text: "Uno" });
+  await screen.findByText("Uno");
+
+  await press(texts.tabs.day);
+  expect(tab(texts.tabs.day).getAttribute("aria-current")).toBe("page");
+  expect(tab(texts.tabs.chat).getAttribute("aria-current")).toBeNull();
+  reply.send({ type: "text", text: " y dos" });
+  await press(texts.tabs.chat);
+  expect(await screen.findByText("Uno y dos")).toBeDefined();
+});
+
+const done = events({
+  type: "done",
+  reply: "Guardado",
+  created_at: "2026-12-31T20:00:00Z",
+  awaits_deletion: false,
+  plan: null,
+});
+
+test.each([
+  ["finishes", done],
+  ["fails", events({ type: "error", code: "unavailable", changes_saved: true })],
+  ["is not accepted", status(503)],
+])("the day is loaded again when a reply %s", async (_, answer) => {
+  const tasks = fakeTasks();
+  await openHome({ messages: [stored()], chat: [answer] }, tasks);
+  await screen.findByText(texts.agenda.empty);
+  tasks.tasks = [task("Comprar pan")];
+
+  await user.type(field(), "Apunta comprar pan{Enter}");
+
+  expect(await screen.findByText("Comprar pan")).toBeDefined();
+});
+
+test("a reply that ends keeps what is written in the form", async () => {
+  const reply = openReply();
+  const tasks = fakeTasks();
+  await openHome({ messages: [stored()], chat: [reply.answer] }, tasks);
+  await screen.findByText(texts.agenda.empty);
+  await user.type(field(), "Hola{Enter}");
+  await press(texts.agenda.add);
+  const title = screen.getByLabelText<HTMLInputElement>(texts.agenda.form.title);
+  await user.type(title, "A medias");
+
+  tasks.tasks = [task("Comprar pan")];
+  reply.send({
+    type: "done",
+    reply: "Guardado",
+    created_at: `${TODAY}T20:00:00Z`,
+    awaits_deletion: false,
+    plan: null,
+  });
+
+  await screen.findByText("Comprar pan");
+  expect(title.isConnected).toBe(true);
+  expect(title.value).toBe("A medias");
 });
