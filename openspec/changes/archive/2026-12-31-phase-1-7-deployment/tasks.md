@@ -42,18 +42,18 @@ The user runs every step marked with (user): GitHub settings, Vercel, secrets an
 
 ## 7. Publishing
 
-- [ ] 7.1 (user) Check that the hosted database has every migration, that sign-up is disabled and that the account has a long password that is not used anywhere else
+- [x] 7.1 (user) Check that the hosted database has every migration, that sign-up is disabled and that the account has a long password that is not used anywhere else
 - [x] 7.2 (user) Create the empty Vercel project, leave its protection in Standard Protection and enter the eight variables only for Production, with a new key of Anthropic; verify that `API_URL` is not among them
 - [x] 7.3 (user) Connect the repository; verify that the first version is published in Dublin and that both services are built
 - [x] 7.4 Without a session, request the main address, `/api/messages`, `/api/agenda`, `/api/settings`, `/health` and the address of the version; verify the login screen, the three 401, that `/health` does not reach the API and that the last one asks to sign in to Vercel. Verify also that registering in the hosted project is rejected
-- [ ] 7.5 (user) In the desktop, sign in, send a message, change a task and a setting; verify that the text arrives in pieces, and note in `design.md` the time of the first request after a while
+- [x] 7.5 (user) In the desktop, sign in, send a message, change a task and a setting; verify that the text arrives in pieces, and note in `design.md` the time of the first request after a while
 
 ## 8. On the phone
 
 - [x] 8.1 (user) Install the app on the iPhone, sign in inside it, close it and open it again; verify that the name, the icon and the whole screen are right, and that the session is still open
 - [x] 8.2 (user) With the computer off and mobile data, talk to the assistant; verify that the reply is seen while it is written
 - [x] 8.3 (user) Lock the phone in the middle of a long reply and return after a minute; verify that the complete reply is stored
-- [ ] 8.4 Correct what the tests find, in another pull request; verify when it is published that the open app shows the notice of a new version and that updating keeps the draft
+- [x] 8.4 Correct what the tests find, in another pull request; verify when it is published that the open app shows the notice of a new version and that updating keeps the draft
 - [x] 8.5 Update `docs/structure.md` and the open problems of `PROGRESS.md` with the results; verify that every path exists
 
 ## Workflow follow-up

@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 1.6 (language, practice mode and casualness) is finished. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The app is in Spanish and English, and the assistant can reply in other languages, correct the mistakes of the user and change its tone. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. It is published in Vercel, can be installed on the phone and works with the computer off. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.7 (deployment, installable app and notice of a new version) is finished. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The app is in Spanish and English, and the assistant can reply in other languages, correct the mistakes of the user and change its tone. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. It is published in Vercel, can be installed on the phone and works with the computer off. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
