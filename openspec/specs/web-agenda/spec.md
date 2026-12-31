@@ -78,7 +78,7 @@ The user SHALL be able to add a task, and to open an existing pending one to cha
 
 #### Scenario: Not accepted
 - **WHEN** the day is in the past, or an identical task exists
-- **THEN** the form explains the reason in Spanish and keeps what was written
+- **THEN** the form explains the reason in the language of the interface and keeps what was written
 
 #### Scenario: Cancelling
 - **WHEN** the user closes the form without saving

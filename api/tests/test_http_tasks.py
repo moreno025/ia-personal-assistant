@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import Access
 from application.chat import Chat
@@ -19,9 +20,10 @@ from application.model import (
     ModelReply,
     ToolDefinition,
 )
+from application.settings import Preferences
 from application.storage import StorageUnavailableError
-from application.task_tools import TaskTools
 from application.tasks import Tasks
+from application.tools import AssistantTools
 from domain.task import Task, TaskStatus
 
 USER = UUID("00000000-0000-4000-8000-00000000000a")
@@ -82,9 +84,15 @@ def repository() -> MemoryTasks:
 
 def create_client(repository: MemoryTasks) -> TestClient:
     tasks = Tasks(repository, lambda: NOW)
-    chat = Chat(UnusedModel(), TaskTools(tasks), MemoryHistory(), lambda: NOW)
+    preferences = Preferences(MemorySettings())
+    tools = AssistantTools(tasks, preferences)
+    chat = Chat(UnusedModel(), tools, preferences, MemoryHistory(), lambda: NOW)
     app = create_app(
-        docs_enabled=False, chat=chat, access=Access(AnySession(), USER), tasks=tasks
+        docs_enabled=False,
+        chat=chat,
+        access=Access(AnySession(), USER),
+        tasks=tasks,
+        preferences=preferences,
     )
     return TestClient(app, headers={"Authorization": "Bearer mine"})
 

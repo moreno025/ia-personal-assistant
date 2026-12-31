@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import (
     INSTRUCTIONS,
@@ -36,9 +37,12 @@ from application.model import (
     ToolResults,
     UserMessage,
 )
+from application.settings import Preferences
+from application.settings_text import describe_settings
 from application.storage import StorageUnavailableError
-from application.task_tools import TaskTools
 from application.tasks import Tasks
+from application.tools import AssistantTools
+from domain.settings import AssistantSettings, Casualness, Language, Level
 from domain.task import Task
 
 MADRID = ZoneInfo("Europe/Madrid")
@@ -78,7 +82,7 @@ class FakeModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        assert len(tools) == 9
+        assert len(tools) == 10
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
@@ -99,9 +103,15 @@ def tasks() -> Tasks:
 
 
 def create_chat(
-    model: FakeModel, tasks: Tasks, history: MemoryHistory | None = None
+    model: FakeModel,
+    tasks: Tasks,
+    history: MemoryHistory | None = None,
+    settings: MemorySettings | None = None,
+    now: Callable[[], dt.datetime] = lambda: NOW,
 ) -> Chat:
-    return Chat(model, TaskTools(tasks), history or MemoryHistory(), lambda: NOW)
+    preferences = Preferences(settings or MemorySettings())
+    tools = AssistantTools(tasks, preferences)
+    return Chat(model, tools, preferences, history or MemoryHistory(), now)
 
 
 def titles(tasks: Tasks) -> list[str]:
@@ -125,7 +135,9 @@ def test_previous_messages_are_sent_dated_and_without_their_tools(
     chat.reply("¿Cómo me llamo?")
 
     instructions, conversation = model.received[-1]
-    assert instructions == Instructions(INSTRUCTIONS, describe_dates(NOW))
+    assert instructions == Instructions(
+        INSTRUCTIONS, describe_dates(NOW) + describe_settings(AssistantSettings())
+    )
     assert conversation == [
         UserMessage("[Tuesday 2030-01-15 18:05] Mañana tengo dentista a las 10"),
         AssistantMessage("Hola, ¿qué tal?"),
@@ -309,7 +321,7 @@ def test_date_changes_after_midnight_without_creating_the_chat_again(
 ) -> None:
     model = FakeModel(finished(), finished())
     now = NOW
-    chat = Chat(model, TaskTools(tasks), MemoryHistory(), lambda: now)
+    chat = create_chat(model, tasks, now=lambda: now)
 
     chat.reply("Hola")
     now += dt.timedelta(hours=6)
@@ -556,7 +568,7 @@ def test_reply_tells_if_it_waits_for_a_deletion_and_when_it_was_stored(
     model = FakeModel(asks_for(deletion(task)), finished("¿La borro?"), finished())
     history = MemoryHistory()
     times = iter(NOW + dt.timedelta(minutes=minute) for minute in range(4))
-    chat = Chat(model, TaskTools(tasks), history, lambda: next(times))
+    chat = create_chat(model, tasks, history, now=lambda: next(times))
 
     asked = chat.reply("Borra el dentista")
 
@@ -724,4 +736,85 @@ def test_log_does_not_contain_the_plan(
     assert "name=plan_day ok=False" in caplog.text
     assert "name=save_plan ok=True" in caplog.text
     for private in ("Gimnasio", "18:00", "2030-01-16", "gym"):
+        assert private not in caplog.text
+
+
+def change_settings(**change: str | bool) -> ToolCall:
+    keep = {"language": None, "practice": None, "level": None, "casualness": None}
+    return ToolCall("settings", "change_settings", keep | change)
+
+
+ENGLISH = AssistantSettings(
+    Language.ENGLISH, True, {Language.ENGLISH: Level.B1}, Casualness.UNFILTERED
+)
+
+
+def test_settings_are_read_in_every_message_without_changing_the_fixed_block(
+    tasks: Tasks,
+) -> None:
+    settings = MemorySettings()
+    model = FakeModel(finished(), finished())
+    chat = create_chat(model, tasks, settings=settings)
+
+    chat.reply("Hola")
+    settings.save(ENGLISH)
+    chat.reply("Hola")
+
+    first, second = (instructions for instructions, _ in model.received)
+    assert describe_settings(AssistantSettings()) in first.current
+    assert describe_settings(ENGLISH) in second.current
+    assert first.fixed == second.fixed == INSTRUCTIONS
+
+
+def test_model_is_not_called_if_the_settings_cannot_be_read(tasks: Tasks) -> None:
+    class BrokenSettings(MemorySettings):
+        def get(self) -> AssistantSettings | None:
+            raise StorageUnavailableError
+
+    model = FakeModel(finished())
+
+    with pytest.raises(DataUnavailableError) as error:
+        create_chat(model, tasks, settings=BrokenSettings()).reply("Hola")
+
+    assert not error.value.changes_saved
+    assert model.received == []
+
+
+def test_changed_setting_is_kept_and_told_if_the_model_fails(tasks: Tasks) -> None:
+    settings = MemorySettings()
+    model = FakeModel(asks_for(change_settings(language="en")), ModelUnavailableError())
+
+    with pytest.raises(ModelUnavailableError) as error:
+        create_chat(model, tasks, settings=settings).reply("Háblame en inglés")
+
+    assert error.value.changes_saved
+    assert settings.get() == AssistantSettings(Language.ENGLISH)
+
+
+def test_failure_while_saving_a_setting_tells_that_it_may_have_changed(
+    tasks: Tasks,
+) -> None:
+    class BrokenSettings(MemorySettings):
+        def save(self, settings: AssistantSettings) -> None:
+            raise StorageUnavailableError
+
+    model = FakeModel(asks_for(change_settings(language="en")))
+
+    with pytest.raises(DataUnavailableError) as error:
+        create_chat(model, tasks, settings=BrokenSettings()).reply("En inglés")
+
+    assert error.value.changes_saved
+
+
+def test_log_does_not_contain_the_settings(
+    tasks: Tasks, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    change = change_settings(language="it", level="C2", casualness="unfiltered")
+    model = FakeModel(asks_for(change), finished())
+
+    create_chat(model, tasks).reply("Quiero practicar italiano")
+
+    assert "name=change_settings ok=True" in caplog.text
+    for private in ("C2", "unfiltered", "ital", "Ital"):
         assert private not in caplog.text

@@ -8,11 +8,13 @@ from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.supabase_client import create_supabase_client
 from adapters.outbound.supabase_history import SupabaseHistory
 from adapters.outbound.supabase_sessions import SupabaseSessions
+from adapters.outbound.supabase_settings import SupabaseSettings
 from adapters.outbound.supabase_tasks import SupabaseTasks
 from application.access import Access
 from application.chat import Chat
-from application.task_tools import TaskTools
+from application.settings import Preferences
 from application.tasks import Tasks
+from application.tools import AssistantTools
 from config import Settings
 
 logging.basicConfig(level=logging.INFO)
@@ -51,10 +53,12 @@ supabase = create_supabase_client(
     secret_key=settings.supabase_secret_key.get_secret_value(),
 )
 tasks = Tasks(SupabaseTasks(supabase, settings.user_id), now)
+preferences = Preferences(SupabaseSettings(supabase, settings.user_id))
 history = SupabaseHistory(supabase, settings.user_id)
 app = create_app(
     docs_enabled=settings.app_env == "development",
-    chat=Chat(model, TaskTools(tasks), history, now),
+    chat=Chat(model, AssistantTools(tasks, preferences), preferences, history, now),
     access=Access(SupabaseSessions(settings.supabase_url), settings.user_id),
     tasks=tasks,
+    preferences=preferences,
 )

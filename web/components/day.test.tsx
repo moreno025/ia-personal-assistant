@@ -5,10 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Task } from "@/lib/agenda/agenda";
 import { fakeDialogs, fakeTasks, task, TODAY } from "@/lib/agenda/fake-tasks";
-import { texts } from "@/lib/texts";
+import { textsFor } from "@/lib/texts";
 
 import { Day } from "./day";
 import { useAgenda } from "./use-agenda";
+
+const texts = textsFor("es");
 
 const TOMORROW = "2027-01-01";
 const FRIDAY = TOMORROW;

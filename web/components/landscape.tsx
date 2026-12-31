@@ -1,4 +1,3 @@
-import { texts } from "@/lib/texts";
 import { growTree } from "@/lib/tree";
 
 import { KoiShape } from "./koi";
@@ -14,14 +13,16 @@ const LILY_PADS = [
   { x: 120, y: 350, radius: 20, flower: true },
 ];
 
-export function Landscape() {
+type Props = { label: string };
+
+export function Landscape({ label }: Props) {
   return (
     <svg
       className={styles.landscape}
       viewBox="0 0 900 400"
       preserveAspectRatio="xMaxYMax slice"
       role="img"
-      aria-label={texts.landscape}
+      aria-label={label}
     >
       <defs>
         <linearGradient id="sky" x2="0" y2="1">

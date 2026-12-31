@@ -47,3 +47,9 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2026-12-31 | A task can be skipped: it was not done and will not be, but it is kept | Deleting it would hide from the weekly analysis (2.4) what was not done |
 | 2026-12-31 | Overdue tasks have their own list, to complete, move, skip or delete them. The nightly review (1.8) will ask about them | A task whose day has passed must not be forgotten. The question needs the cron and the notifications |
 | 2026-12-31 | There can be up to 20 evals instead of 15 | The new tools need their own cases, and the current ones have found real mistakes |
+| 2026-12-31 | The assistant can reply in Spanish, English, French or Italian, and keeps a level for each practiced language. The user practices English now, and French and Italian later | Going back to a language must not ask for the level again |
+| 2026-12-31 | Corrections go at the end of the reply, apart from the rest, 2 at most and explained in Spanish | They must not interrupt the conversation, and the explanation has to be understood at any level |
+| 2026-12-31 | The casualness is buddy at first. Unfiltered can swear about the situation, but never insults the user, and delicate matters soften any level | It changes the words, never the honesty or the confirmations |
+| 2026-12-31 | The preferences of the assistant are in the database, and the theme and the language of the interface in cookies of each browser | The API needs the first ones in every message, and the login needs the others before there is a session |
+| 2026-12-31 | A settings panel, opened from the bar, gathers every preference and the button to sign out | They are used little, and the bar and the chat stay free for the rest |
+| 2026-12-31 | There can be up to 26 evals instead of 20 | The language, the corrections and the settings need their own cases |

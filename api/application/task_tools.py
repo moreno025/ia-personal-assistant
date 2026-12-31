@@ -1,30 +1,18 @@
-"""Tools that let the model manage the tasks, and the session that runs every tool."""
+"""Tools that let the model manage the tasks."""
 
 import datetime as dt
-import inspect
-from collections.abc import Iterable
 from typing import Any
 
-from pydantic import Field, ValidationError
+from pydantic import Field
 
-from application.day_plan import DayPlanner, InvalidPlanError
-from application.model import ToolCall, ToolDefinition, ToolResult
-from application.plan_tools import (
-    PlanDay,
-    PlanNotConfirmedError,
-    SavePlan,
-    describe_plan,
-)
-from application.tasks import TaskNotFoundError, Tasks
 from application.tool_base import (
     HourAndMinute,
-    TaskTool,
+    Tool,
     ToolContext,
     describe_task,
     to_json,
 )
-from domain.day_plan import DayPlan
-from domain.task import InvalidTaskError, Task, TaskStatus
+from domain.task import Task, TaskStatus
 
 
 class UnseenTasksError(Exception):
@@ -54,7 +42,7 @@ class DeletionNotConfirmedError(Exception):
         )
 
 
-class CreateTask(TaskTool):
+class CreateTask(Tool):
     """Save a new task. Use it only when the user asks for it or dictates it.
 
     If the user does not say the day, send a null date: the task is saved for any day
@@ -98,7 +86,7 @@ class CreateTask(TaskTool):
         return describe_task(task)
 
 
-class ViewAgenda(TaskTool):
+class ViewAgenda(Tool):
     """Read the pending, done and skipped tasks of some days, up to 31 at a time.
 
     It includes the tasks for any day of the weeks of those days. Use it also to find
@@ -117,7 +105,7 @@ class ViewAgenda(TaskTool):
         return {"tasks": [describe_task(task) for task in found]}
 
 
-class ViewOverdue(TaskTool):
+class ViewOverdue(Tool):
     """Read the overdue tasks: the pending ones whose day or week has passed.
 
     It returns all of them, from the oldest to the newest, without a limit of days.
@@ -132,7 +120,7 @@ class ViewOverdue(TaskTool):
         return {"tasks": [describe_task(task) for task in found]}
 
 
-class MoveTask(TaskTool):
+class MoveTask(Tool):
     """Change the day or the time of a pending task.
 
     Use it only when the user asks for it. If several tasks match, ask which one.
@@ -156,7 +144,7 @@ class MoveTask(TaskTool):
         )
 
 
-class CompleteTask(TaskTool):
+class CompleteTask(Tool):
     """Mark a task as done.
 
     Use it only when the user says that it is done. If several tasks match, ask
@@ -172,7 +160,7 @@ class CompleteTask(TaskTool):
         return describe_task(context.tasks.complete(self.task_id))
 
 
-class SkipTask(TaskTool):
+class SkipTask(Tool):
     """Mark a task as skipped: it was not done and will not be, but it is kept.
 
     Use it only when the user says that they are not going to do it. If they ask to
@@ -188,7 +176,7 @@ class SkipTask(TaskTool):
         return describe_task(context.tasks.skip(self.task_id))
 
 
-class DeleteTask(TaskTool):
+class DeleteTask(Tool):
     """Delete a task permanently. A task that is done is completed, not deleted.
 
     Use it only when the user asks to delete, remove or cancel a task. The first call
@@ -211,142 +199,3 @@ class DeleteTask(TaskTool):
                 context.deletion_requests.append(task.id)
             raise DeletionNotConfirmedError(task)
         return {"deleted": describe_task(context.tasks.delete(self.task_id))}
-
-
-TOOLS: dict[str, type[TaskTool]] = {
-    tool.name: tool
-    for tool in (
-        CreateTask,
-        ViewAgenda,
-        ViewOverdue,
-        MoveTask,
-        CompleteTask,
-        SkipTask,
-        DeleteTask,
-        PlanDay,
-        SavePlan,
-    )
-}
-
-
-class ToolSession:
-    """Run the calls that the model asks for while one message is answered."""
-
-    def __init__(self, context: ToolContext) -> None:
-        self._context = context
-        self.failed_while_changing = False
-
-    @property
-    def deletion_requests(self) -> tuple[str, ...]:
-        """Return the tasks that the user must confirm in the next message."""
-        return tuple(self._context.deletion_requests)
-
-    @property
-    def proposed_plan(self) -> DayPlan | None:
-        """Return the plan that the user can confirm in the next message."""
-        return self._context.proposed_plan
-
-    def describe_confirmable(self) -> str:
-        """Write the deletions and the plan that this message can confirm, if any."""
-        return self._describe_deletions() + self._describe_pending_plan()
-
-    def _describe_deletions(self) -> str:
-        waiting = []
-        for task_id in sorted(self._context.confirmable):
-            try:
-                waiting.append(describe_task(self._context.tasks.find(task_id)))
-            except TaskNotFoundError:
-                continue
-        if not waiting:
-            return ""
-        return (
-            "Your previous reply asked the user to confirm the deletion of these "
-            f"tasks: {to_json(waiting)}. If the new message confirms it, call "
-            "delete_task with their id. If not, do not delete them.\n"
-        )
-
-    def _describe_pending_plan(self) -> str:
-        plan = self._context.pending_plan
-        if plan is None:
-            return ""
-        return (
-            "Your previous reply proposed this plan, which is not saved: "
-            f"{to_json(describe_plan(plan))}. If the new message confirms it, call "
-            "save_plan. If it asks for a change, call plan_day with the whole plan "
-            "again. If not, do not save it.\n"
-        )
-
-    def results_sent(self) -> None:
-        """Remember that the model has received the results of its last calls."""
-        self._context.seen |= self._context.just_shown
-
-    def run(self, call: ToolCall) -> ToolResult:
-        """Run a call. What the model can correct becomes an error result."""
-        tool = TOOLS.get(call.name)
-        if tool is None:
-            return _error(call, "This tool does not exist")
-        try:
-            content = tool.model_validate(call.arguments).run(self._context)
-        except ValidationError as error:
-            return _error(call, _explain(error))
-        except (
-            InvalidTaskError,
-            TaskNotFoundError,
-            UnseenTasksError,
-            DeletionNotConfirmedError,
-            InvalidPlanError,
-            PlanNotConfirmedError,
-        ) as error:
-            return _error(call, str(error))
-        except Exception:
-            self.failed_while_changing = tool.changes_data
-            raise
-        return ToolResult(
-            call_id=call.id,
-            content=to_json(content),
-            data_changed=tool.changes_data,
-        )
-
-
-class TaskTools:
-    """Describe the tools to the model and start a session for each message."""
-
-    def __init__(self, tasks: Tasks) -> None:
-        self._tasks = tasks
-        self._planner = DayPlanner(tasks)
-        self.definitions = [_define(tool) for tool in TOOLS.values()]
-
-    def start(
-        self, confirmable: Iterable[str] = (), pending_plan: DayPlan | None = None
-    ) -> ToolSession:
-        """Create a session in which the model has not seen any task yet.
-
-        Only the tasks in `confirmable` can be deleted, and only `pending_plan` can
-        be saved.
-        """
-        return ToolSession(
-            ToolContext(
-                self._tasks,
-                self._planner,
-                pending_plan=pending_plan,
-                confirmable=frozenset(confirmable),
-            )
-        )
-
-
-def _define(tool: type[TaskTool]) -> ToolDefinition:
-    schema = tool.model_json_schema()
-    schema.pop("description", None)
-    schema.setdefault("required", [])
-    return ToolDefinition(tool.name, inspect.getdoc(tool) or "", schema)
-
-
-def _error(call: ToolCall, reason: str) -> ToolResult:
-    return ToolResult(call.id, f"Nothing was changed. {reason}", is_error=True)
-
-
-def _explain(error: ValidationError) -> str:
-    return "; ".join(
-        f"{'.'.join(map(str, detail['loc'])) or 'arguments'}: {detail['msg']}"
-        for detail in error.errors()
-    )

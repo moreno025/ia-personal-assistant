@@ -9,7 +9,7 @@ from application.day_plan import Placement
 from application.tool_base import (
     WEEKDAYS,
     HourAndMinute,
-    TaskTool,
+    Tool,
     ToolContext,
     describe_task,
 )
@@ -54,7 +54,7 @@ class PlannedTask(BaseModel):
     )
 
 
-class PlanDay(TaskTool):
+class PlanDay(Tool):
     """Propose a schedule for a day, without saving it.
 
     Use it only when the user asks to organize or plan a day, or to change the plan
@@ -99,7 +99,7 @@ class PlanDay(TaskTool):
         }
 
 
-class SavePlan(TaskTool):
+class SavePlan(Tool):
     """Save the plan that your previous reply proposed, exactly as it was shown.
 
     Use it only if the new message of the user confirms that plan.

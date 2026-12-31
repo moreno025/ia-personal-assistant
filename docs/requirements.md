@@ -64,7 +64,7 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF1 | Text chat with streaming responses and persistent history | 1 |
 | RF2 | Create, move, complete and query tasks and agenda by conversation and from the dashboard | 1 |
 | RF3 | Organize the day: the assistant proposes and the user confirms before saving | 1 |
-| RF4 | Change language on request; practice mode with a level, with 1 or 2 corrections per message at most | 1 |
+| RF4 | Change the language of the assistant on request: Spanish, English, French or Italian; practice mode with a level from A1 to C2 for each language, with 1 or 2 corrections per message at most | 1 |
 | RF20 | Interface in Spanish or English, chosen by the user separately from the language in which the assistant replies | 1 |
 | RF5 | Level of casualness when speaking (formal, buddy, unfiltered), adjustable in the dashboard and by conversation | 1 |
 | RF6 | Nightly review at the chosen time, with a push notification: done, not done, optional reason, and whether each overdue task is moved, skipped or deleted | 1 |
@@ -139,7 +139,7 @@ ia-personal-assistant/
 
 | Table | Main fields |
 | --- | --- |
-| `settings` | language, practice mode, level, casualness, review time, time zone |
+| `settings` | language, practice mode, level of each language, casualness; review time from 1.8. The time zone stays in the configuration of the API |
 | `messages` | role, content, date, tokens |
 | `memories` | remembered fact, source, date |
 | `tasks` | title, date, whole week or not, time, duration, status, times postponed, goal |
@@ -148,7 +148,7 @@ ia-personal-assistant/
 | `reviews` | date, summary, done, pending, reasons |
 | `push_subscriptions` | endpoint, keys, device |
 
-All of them have `id`, `user_id` and `created_at`.
+All of them have `id`, `user_id` and `created_at`, except `settings`: it has one row per user, identified by `user_id`.
 
 ## Assistant tools
 
@@ -163,7 +163,7 @@ All of them have `id`, `user_id` and `created_at`.
 | `delete_task` | Deletes a task | Yes |
 | `plan_day` | Proposes a schedule for the day, without saving it | No |
 | `save_plan` | Saves the schedule that was proposed | Yes |
-| `change_settings` | Language, practice mode, casualness, review time | No |
+| `change_settings` | Language, practice mode, level and casualness; review time from 1.8 | No |
 | `save_review` | Records the nightly review | No |
 | `calculate_free_slots` | Calculates free hours in code (stage 2) | No |
 | `create_goal` | Saves goal, milestones and sessions (stage 2) | Yes |
@@ -205,7 +205,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.5 | Tasks and agenda dashboard, and `plan_day` | Tasks can be seen and edited; the plan is confirmed before saving |
 | 1.6 | Language of the assistant and of the interface, practice mode and casualness | They change on request and are kept; the interface can be used in English |
 | 1.7 | Deployment, PWA and Vercel protection | It installs on the phone, works with the PC off and is private |
-| 1.8 | Nightly review, which asks what to do with the overdue tasks: move, skip or delete | The review is saved at the chosen time |
+| 1.8 | Nightly review, with its time in `settings`, which asks what to do with the overdue tasks: move, skip or delete | The review is saved at the chosen time |
 | 1.9 | Push notifications | The notification reaches the phone with the app closed |
 
 ### Stage 2: goals and analysis
@@ -296,7 +296,7 @@ They apply from phase 1.1.
 - Maximum number of tool calls per message.
 - Spending limit with the model provider.
 - External emails, websites and events are treated as data, never as instructions.
-- Between 10 and 20 evals with example phrases and expected results, run when the prompt or the model changes.
+- Between 10 and 26 evals with example phrases and expected results, run when the prompt or the model changes.
 
 Multi-agent setups, observability platforms and complex moderation filters are out of scope for now.
 
@@ -322,7 +322,7 @@ It is also worth reviewing published skills before using them: the Supabase ones
 - [ ] Where the user's agenda is today and whether it syncs with Google Calendar
 - [ ] Whether the assistant writes on its own initiative besides the review
 - [ ] RAG (RF12): reviewed when stage 1 is finished. Whether there will be files or large amounts of data, whether `messages` and `memories` are enough without it, its phase and the embeddings provider, within the monthly limit
-- [ ] Languages to practice and level in each one
+- [x] Languages to practice: English first, and French and Italian later. The user tells the assistant the level of each one
 - [ ] Speech-to-text and text-to-speech providers (stage 3)
 - [ ] Board model (stage 4)
 

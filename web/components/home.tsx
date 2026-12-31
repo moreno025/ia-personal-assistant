@@ -4,7 +4,6 @@ import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { texts } from "@/lib/texts";
 import type { Theme } from "@/lib/theme";
 
 import { Conversation } from "./conversation";
@@ -12,8 +11,8 @@ import { Day } from "./day";
 import { Greeting } from "./greeting";
 import styles from "./home.module.css";
 import { Koi } from "./koi";
-import { SignOut } from "./sign-out";
-import { ThemeButton } from "./theme-button";
+import { Settings } from "./settings";
+import { useTexts } from "./texts";
 import { useAgenda } from "./use-agenda";
 
 const TABS = ["chat", "day"] as const;
@@ -24,6 +23,7 @@ type Props = {
 };
 
 export function Home({ theme, landscape }: Props) {
+  const texts = useTexts();
   const agenda = useAgenda();
   // Only matters on a narrow screen.
   const [tab, setTab] = useState<(typeof TABS)[number]>("chat");
@@ -55,10 +55,7 @@ export function Home({ theme, landscape }: Props) {
             {texts.home}
           </Link>
         </nav>
-        <ThemeButton initial={theme} />
-        <div className={styles.wide}>
-          <SignOut />
-        </div>
+        <Settings theme={theme} />
       </header>
       <main className={styles.main}>
         <div className={styles.center}>
@@ -87,9 +84,6 @@ export function Home({ theme, landscape }: Props) {
               <button type="button" className={styles.close} onClick={closeChat}>
                 {texts.chat.close}
               </button>
-              <div className={styles.narrow}>
-                <SignOut />
-              </div>
             </div>
             <Conversation field={field} onReplyEnd={() => void agenda.reload()} />
           </div>

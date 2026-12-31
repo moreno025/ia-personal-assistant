@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from adapters.inbound.http_settings import create_settings_router
 from adapters.inbound.http_tasks import create_tasks_router
 from application.access import (
     Access,
@@ -21,6 +22,7 @@ from application.access import (
 )
 from application.chat import Chat, ChatEvent, IncompleteReplyError, TextWritten
 from application.model import DataUnavailableError, ReplyError
+from application.settings import Preferences
 from application.tasks import Tasks
 from domain.day_plan import DayPlan
 
@@ -168,7 +170,13 @@ def _not_authenticated() -> HTTPException:
     return HTTPException(401, "Not authenticated", {"WWW-Authenticate": "Bearer"})
 
 
-def create_app(docs_enabled: bool, chat: Chat, access: Access, tasks: Tasks) -> FastAPI:
+def create_app(
+    docs_enabled: bool,
+    chat: Chat,
+    access: Access,
+    tasks: Tasks,
+    preferences: Preferences,
+) -> FastAPI:
     """Create the application. Every endpoint of `private` requires a session."""
 
     def require_access(credentials: Credentials) -> None:
@@ -221,5 +229,6 @@ def create_app(docs_enabled: bool, chat: Chat, access: Access, tasks: Tasks) -> 
         ]
 
     private.include_router(create_tasks_router(tasks))
+    private.include_router(create_settings_router(preferences))
     app.include_router(private)
     return app

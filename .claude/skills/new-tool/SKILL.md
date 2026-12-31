@@ -5,7 +5,7 @@ description: Add a tool that the assistant can use, or change an existing one. C
 
 # New tool
 
-A tool only translates between the model and a use case. Example to follow: `CompleteTask` in `api/application/task_tools.py`. What they share is in `tool_base.py`.
+A tool only translates between the model and a use case. Example to follow: `CompleteTask` in `api/application/task_tools.py`. What they share is in `tool_base.py`, and `tools.py` has the list of all of them and the session that runs them.
 
 ## 1. Before writing code
 
@@ -19,7 +19,7 @@ A tool only translates between the model and a use case. Example to follow: `Com
 
 ## 3. Tool
 
-Create a subclass of `TaskTool`, in the module of its subject (`task_tools.py`, `plan_tools.py` or a new one), and add it to `TOOLS` in `task_tools.py`:
+Create a subclass of `Tool`, in the module of its subject (`task_tools.py`, `plan_tools.py`, `settings_tools.py` or a new one), and add it to `TOOLS` in `tools.py`. Add its new errors to those that `ToolSession.run` returns to the model:
 
 - `name`, and `changes_data = True` if it changes anything. The chat uses it to warn after a failure.
 - The docstring is what the model reads: what it does, when to use it and when not to.
@@ -28,7 +28,7 @@ Create a subclass of `TaskTool`, in the module of its subject (`task_tools.py`, 
 - `run` calls the use case and returns only what the model needs, without calculations left for the model to do.
 - If a decision depends on existing data, the code must show that data before acting. An instruction to look first can be ignored.
 
-A tool that does not manage tasks needs its own module and context. Generalize `TaskTools` then, not before.
+What a tool needs, such as a use case, goes in `ToolContext`, and `AssistantTools` receives it.
 
 ## 4. Instructions
 
@@ -37,14 +37,14 @@ Change `INSTRUCTIONS` in `api/application/chat.py` only for behavior that affect
 ## 5. Tests, without cost
 
 - Rules of the use case, on both sides of each limit.
-- In `api/tests/test_task_tools.py`: the result, each error, and that an error changes nothing. The tests of schemas and descriptions already include every tool of `TOOLS`; update the list of names and the number of tools expected by the fake model of `api/tests/test_chat.py`.
+- In the test of its module, such as `api/tests/test_task_tools.py`: the result, each error, and that an error changes nothing. The tests of schemas and descriptions of that file already include every tool of `TOOLS`; update the list of names and the number of tools expected by the fake model of `api/tests/test_chat.py`.
 - The log contains the name of the tool and nothing private.
 
 Run `uv run --project api python scripts/check.py`.
 
 ## 6. Eval, with cost
 
-- Add to `api/evals/cases.py` a phrase that must use the tool and, if it changes data, another one that must not. Keep between 10 and 20 cases with invented data: replace the least useful ones.
+- Add to `api/evals/cases.py` a phrase that must use the tool and, if it changes data, another one that must not. Keep between 10 and 26 cases with invented data: replace the least useful ones.
 - Ask the user before running them. Try the new case several times first, then all of them:
 
 ```bash

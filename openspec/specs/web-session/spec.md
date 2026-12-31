@@ -47,7 +47,7 @@ While the user keeps using the app, the session SHALL be renewed without asking 
 - **THEN** the app says that it is not available and the session is still there when the service returns
 
 ### Requirement: Sign out
-The user SHALL be able to sign out. The session of that browser SHALL be closed and its unsent text deleted.
+The user SHALL be able to sign out from the settings panel. The session of that browser SHALL be closed and its unsent text deleted.
 
 #### Scenario: Signing out
 - **WHEN** the user signs out and goes back with the browser

@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from adapters.outbound import supabase_client
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.model import (
     ConversationItem,
@@ -59,7 +60,11 @@ def memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace Supabase, which is not available in these tests."""
     tasks, history = MemoryTasks(), MemoryHistory()
     package = "adapters.outbound"
+    settings = MemorySettings()
     monkeypatch.setattr(f"{package}.supabase_tasks.SupabaseTasks", lambda *_: tasks)
+    monkeypatch.setattr(
+        f"{package}.supabase_settings.SupabaseSettings", lambda *_: settings
+    )
     monkeypatch.setattr(
         f"{package}.supabase_history.SupabaseHistory", lambda *_: history
     )
@@ -218,7 +223,7 @@ def test_log_has_nothing_private_when_using_supabase(
     response = client.post("/chat", json={"message": "mensaje privado"})
 
     assert last_event(response)["type"] == ("done" if status == 201 else "error")
-    assert [request.method for request in requests] == ["GET", "POST"]
+    assert [request.method for request in requests] == ["GET", "GET", "POST"]
     assert "Model reply" in caplog.text
     for private in (
         "privad",

@@ -3,17 +3,17 @@
 import { useSyncExternalStore } from "react";
 
 import { greetingAt } from "@/lib/greeting";
-import { texts } from "@/lib/texts";
 
 import styles from "./greeting.module.css";
+import { useTexts } from "./texts";
 
 const CHECK_EVERY_MS = 60_000;
 
-const DATE = new Intl.DateTimeFormat(texts.language, {
+const DATE: Intl.DateTimeFormatOptions = {
   weekday: "long",
   day: "numeric",
   month: "long",
-});
+};
 
 function onHourChange(update: () => void): () => void {
   const timer = setInterval(update, CHECK_EVERY_MS);
@@ -30,6 +30,7 @@ const currentHour = () => new Date().setMinutes(0, 0, 0);
 const unknownHour = () => null;
 
 export function Greeting() {
+  const texts = useTexts();
   const hour = useSyncExternalStore<number | null>(
     onHourChange,
     currentHour,
@@ -40,7 +41,9 @@ export function Greeting() {
   return (
     <div className={styles.greeting}>
       <h1>{now && texts.greeting[greetingAt(now.getHours())]}</h1>
-      <p className={styles.date}>{now && DATE.format(now)}</p>
+      <p className={styles.date}>
+        {now && new Intl.DateTimeFormat(texts.locale, DATE).format(now)}
+      </p>
     </div>
   );
 }

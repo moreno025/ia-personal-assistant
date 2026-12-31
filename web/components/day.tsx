@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { groupTasks, type Task } from "@/lib/agenda/agenda";
 import type { Change } from "@/lib/agenda/client";
 import { addDays, describeDay, nameOfDay } from "@/lib/agenda/dates";
-import { texts } from "@/lib/texts";
 
 import styles from "./day.module.css";
 import { OverdueTasks } from "./overdue-tasks";
 import { TaskForm } from "./task-form";
 import { TaskItem } from "./task-item";
+import { useTexts } from "./texts";
 import type { AgendaControls } from "./use-agenda";
 
 const GROUPS = ["timed", "untimed", "week"] as const;
@@ -19,6 +19,7 @@ const GROUPS = ["timed", "untimed", "week"] as const;
 type Props = { controls: AgendaControls };
 
 export function Day({ controls }: Props) {
+  const texts = useTexts();
   const { state, reload, showDay, change } = controls;
   const { agenda, today, load, notice, expired, saving } = state;
   // A copy of the task: loading the agenda again must not touch the form.
@@ -55,9 +56,9 @@ export function Day({ controls }: Props) {
         />
         <div aria-live="polite" className={styles.title}>
           <h2 ref={heading} tabIndex={-1}>
-            {day && today ? nameOfDay(day, today) : texts.agenda.today}
+            {day && today ? nameOfDay(day, today, texts) : texts.agenda.today}
           </h2>
-          <p>{day && today && describeDay(day, today)}</p>
+          <p>{day && today && describeDay(day, today, texts)}</p>
         </div>
         <ArrowButton
           label={texts.agenda.next}

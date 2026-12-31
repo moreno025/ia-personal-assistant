@@ -5,10 +5,18 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDialogs, fakeTasks, task, TODAY } from "@/lib/agenda/fake-tasks";
 import { events, fakeApi, openReply, status, stored } from "@/lib/chat/fake-api";
-import { texts } from "@/lib/texts";
+import type { Language } from "@/lib/language";
+import { fakeSettings } from "@/lib/settings/fake-settings";
+import { textsFor } from "@/lib/texts";
 
 import { Home } from "./home";
+import { TextsProvider } from "./texts";
 
+const texts = textsFor("es");
+
+const refresh = vi.fn();
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/app/login/actions", () => ({ signOut: vi.fn() }));
 
 const user = userEvent.setup();
@@ -142,4 +150,36 @@ test("a reply that ends keeps what is written in the form", async () => {
   await screen.findByText("Comprar pan");
   expect(title.isConnected).toBe(true);
   expect(title.value).toBe("A medias");
+});
+
+test("the settings and another language keep the reply and the draft", async () => {
+  const reply = openReply();
+  fakeApi({ messages: [stored()], chat: [reply.answer] }, fakeTasks());
+  fakeSettings();
+  const page = (language: Language) => (
+    <TextsProvider language={language}>
+      <Home theme="pond" landscape={null} />
+    </TextsProvider>
+  );
+  const { rerender } = render(page("es"));
+  // The server draws the page again with the language of the cookie.
+  refresh.mockImplementation(() => rerender(page("en")));
+  await waitFor(() => expect(screen.queryByText(texts.chat.loading)).toBeNull());
+  await user.type(field(), "Hola{Enter}");
+  reply.send({ type: "text", text: "Uno" });
+  await screen.findByText("Uno");
+  await user.type(field(), "A medias");
+
+  await press(texts.settings.title);
+  await press("English");
+  const panel = within(screen.getByRole("dialog", { name: "Settings" }));
+  await user.click(panel.getByRole("button", { name: "Close" }));
+  reply.send({ type: "text", text: " y dos" });
+
+  expect(await screen.findByText("Uno y dos")).toBeDefined();
+  const translated = screen.getByLabelText<HTMLTextAreaElement>("Message");
+  expect(translated.value).toBe("A medias");
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Settings" }),
+  );
 });

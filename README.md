@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 1.5 (day panel and plan of the day) is finished. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. Everything runs locally: it is not deployed yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.6 (language, practice mode and casualness) is finished. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The app is in Spanish and English, and the assistant can reply in other languages, correct the mistakes of the user and change its tone. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. Everything runs locally: it is not deployed yet. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
@@ -104,7 +104,7 @@ Write the publishable key that `npx supabase@3.7.0 status` shows (`sb_publishabl
 npm run dev --prefix web
 ```
 
-Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. The two round buttons change the theme.
+Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. "Ajustes" opens the settings: the theme and the language of the app, and the language, practice mode, level and tone of the assistant, which can also be changed by talking to it.
 
 | Variable | Required | Values |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ npx supabase@3.7.0 migration up
 
 ### Evaluate the assistant
 
-The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks. Run them after changing the instructions, the tools or the model. A full run costs about 0.10 USD, so the command above does not include them:
+The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks and settings, the language of the reply and its corrections. Run them after changing the instructions, the tools or the model. A full run costs about 0.16 USD, so the command above does not include them:
 
 ```bash
 uv run --directory api python -m evals.run

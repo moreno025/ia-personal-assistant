@@ -18,6 +18,7 @@ from starlette.types import ASGIApp, Message
 
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import (
     Access,
@@ -35,9 +36,10 @@ from application.model import (
     ToolDefinition,
     UserMessage,
 )
+from application.settings import Preferences
 from application.storage import StorageUnavailableError
-from application.task_tools import TaskTools
 from application.tasks import Tasks
+from application.tools import AssistantTools
 from domain.task import Task
 
 AUTHORIZED = UUID("00000000-0000-4000-8000-00000000000a")
@@ -133,12 +135,23 @@ def create_client(
     repository: MemoryTasks | None = None,
 ) -> TestClient:
     tasks = Tasks(repository or MemoryTasks(), lambda: NOW)
+    preferences = Preferences(MemorySettings())
     chat = Chat(
-        model or FakeModel(), TaskTools(tasks), history or MemoryHistory(), lambda: NOW
+        model or FakeModel(),
+        AssistantTools(tasks, preferences),
+        preferences,
+        history or MemoryHistory(),
+        lambda: NOW,
     )
     access = Access(FakeSessions(), AUTHORIZED)
     return TestClient(
-        create_app(docs_enabled=docs_enabled, chat=chat, access=access, tasks=tasks),
+        create_app(
+            docs_enabled=docs_enabled,
+            chat=chat,
+            access=access,
+            tasks=tasks,
+            preferences=preferences,
+        ),
         headers={"Authorization": authorization} if authorization else None,
     )
 
@@ -158,6 +171,8 @@ def open_endpoints(app: FastAPI) -> set[str]:
         ("POST", "/tasks"),
         ("PATCH", "/tasks/{task_id}"),
         ("DELETE", "/tasks/{task_id}"),
+        ("GET", "/settings"),
+        ("PATCH", "/settings"),
     } <= endpoints
     return {
         f"{method} {path}"

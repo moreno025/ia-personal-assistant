@@ -13,6 +13,7 @@ from typing import Annotated, Any, ClassVar
 from pydantic import BaseModel, BeforeValidator, ConfigDict, WithJsonSchema
 
 from application.day_plan import DayPlanner
+from application.settings import Preferences
 from application.tasks import Tasks
 from domain.day_plan import DayPlan
 from domain.task import Task
@@ -76,6 +77,7 @@ class ToolContext:
 
     tasks: Tasks
     planner: DayPlanner
+    preferences: Preferences
     pending_plan: DayPlan | None = None
     proposed_plan: DayPlan | None = None
     planning: bool = False
@@ -85,7 +87,7 @@ class ToolContext:
     just_shown: set[str] = field(default_factory=set)
 
 
-class TaskTool(BaseModel):
+class Tool(BaseModel):
     """Base of the tools: the fields are the arguments that the model sends."""
 
     model_config = ConfigDict(extra="forbid")
