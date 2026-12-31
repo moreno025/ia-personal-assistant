@@ -21,6 +21,7 @@ One line per important folder and file. Updated when closing each phase.
 | `api/domain/` | Entities and business rules, in plain Python |
 | `api/domain/task.py` | What a task is and the rules it always follows |
 | `api/domain/day_plan.py` | What the plan of a day is and the rules of its schedule |
+| `api/domain/settings.py` | What the settings of the assistant are, how they change and when there are corrections |
 | `api/application/` | Use cases and ports |
 | `api/application/model.py` | Port of the model and the types it shares with the chat and the tools |
 | `api/application/chat.py` | Chat use case: instructions of the assistant, loop of tools and limits |
@@ -29,20 +30,27 @@ One line per important folder and file. Updated when closing each phase.
 | `api/application/storage.py` | Error shared by the ports that store data |
 | `api/application/tasks.py` | Use cases of the tasks and the port that stores them |
 | `api/application/day_plan.py` | Use cases that propose the plan of a day and save it |
+| `api/application/settings.py` | Use case that reads and changes the settings, and the port that stores them |
+| `api/application/settings_text.py` | Describes the settings to the model: language, tone and corrections |
+| `api/application/tools.py` | List of all the tools and the session that runs them |
 | `api/application/tool_base.py` | What the tools of the model share |
-| `api/application/task_tools.py` | Tools of the tasks, list of all the tools and the session that runs them |
+| `api/application/task_tools.py` | Tools of the tasks |
 | `api/application/plan_tools.py` | Tools that propose the plan of a day and save it |
+| `api/application/settings_tools.py` | Tool that changes the settings |
 | `api/adapters/inbound/` | Whoever calls the application: FastAPI, cron |
 | `api/adapters/inbound/http.py` | Creates the FastAPI application, with the endpoints of the chat |
 | `api/adapters/inbound/http_tasks.py` | Endpoints that read and change the tasks |
+| `api/adapters/inbound/http_settings.py` | Endpoints that read and change the settings |
 | `api/adapters/outbound/` | What the application calls: Supabase, model, push, voice |
 | `api/adapters/outbound/anthropic_model.py` | Calls the models of Anthropic; the only file that knows its SDK |
 | `api/adapters/outbound/memory_tasks.py` | Keeps the tasks in memory, for the tests and evals |
 | `api/adapters/outbound/memory_history.py` | Keeps the messages in memory, for the tests and evals |
+| `api/adapters/outbound/memory_settings.py` | Keeps the settings in memory, for the tests and evals |
 | `api/adapters/outbound/supabase_client.py` | Connection with Supabase and its errors, shared by its adapters |
 | `api/adapters/outbound/supabase_sessions.py` | Checks the tokens of Supabase with its public keys |
 | `api/adapters/outbound/supabase_tasks.py` | Stores the tasks in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_history.py` | Stores the messages in Supabase, always filtered by the user |
+| `api/adapters/outbound/supabase_settings.py` | Stores the settings in Supabase, always filtered by the user |
 | `api/evals/cases.py` | Example phrases and the expected result of each one |
 | `api/evals/run.py` | Runs the evals with the real model, which costs money |
 | `api/tests/conftest.py` | Invented users and sessions for the tests that use the local database |
@@ -58,11 +66,15 @@ One line per important folder and file. Updated when closing each phase.
 | `web/app/api/messages/route.ts` | Returns the stored conversation |
 | `web/app/api/agenda/route.ts` | Returns the tasks of a day and the overdue ones |
 | `web/app/api/tasks/` | Creates, changes and deletes tasks |
-| `web/components/` | Parts of the screens: landscape, day with its tasks and form, conversation, card of a plan, theme button |
+| `web/app/api/settings/route.ts` | Returns and changes the settings of the assistant |
+| `web/components/` | Parts of the screens: landscape, day with its tasks and form, conversation, card of a plan, settings panel |
+| `web/components/texts.tsx` | Gives the components the texts in the language of the interface |
 | `web/lib/server/` | Configuration, session and calls to the API; never reaches the browser |
 | `web/lib/chat/` | Reading of the stream, state of the conversation and retries, without React |
 | `web/lib/agenda/` | State of the day, dates, form and requests of the tasks, without React |
-| `web/lib/texts/es.ts` | Every text of the interface, in Spanish |
+| `web/lib/settings/` | State and requests of the settings of the assistant, without React |
+| `web/lib/texts/` | Every text of the interface, in Spanish (`es.ts`) and English (`en.ts`) |
+| `web/lib/language.ts` | The languages of the interface and the cookie that remembers the choice |
 | `web/lib/theme.ts` | The two themes and the cookie that remembers the choice |
 | `web/lib/greeting.ts` | Greeting for each time of the day |
 | `web/lib/tree.ts` | Draws the branches of the cherry tree, always the same ones |

@@ -6,7 +6,14 @@ Checks with example phrases that the real model understands the user and uses th
 ## Requirements
 
 ### Requirement: Example phrases with expected results
-The project SHALL have between 10 and 20 evals. Each one SHALL define a phrase in Spanish, the existing tasks, a fixed current date and the expected result, and SHALL be judged by the tasks that exist afterwards, the tools used, the plan proposed and whether the reply asks something, not by the exact words of the reply. It MAY define previous messages, and the deletions or the plan waiting for confirmation.
+The project SHALL have between 10 and 26 evals. Each one SHALL define a phrase in Spanish or in a practiced language, the existing tasks, a fixed current date and the expected result. It MAY define the settings before the phrase, previous messages, and the deletions or the plan waiting for confirmation.
+
+#### Scenario: Previous messages
+- **WHEN** the previous reply asks for confirmation to delete a task and the phrase is "No, déjala"
+- **THEN** the eval passes only if the task still exists
+
+### Requirement: Evals judged by the result
+An eval SHALL be judged by the tasks that exist afterwards, the tools used, the plan proposed, the settings, the language of the reply, its number of corrections and whether it asks something, not by the exact words of the reply.
 
 #### Scenario: Passed eval
 - **WHEN** the phrase is "Mañana tengo dentista a las 10" and the model saves a task about the dentist for the day after the fixed date at 10:00
@@ -16,13 +23,17 @@ The project SHALL have between 10 and 20 evals. Each one SHALL define a phrase i
 - **WHEN** the phrase does not ask for a change and the model changes a task
 - **THEN** the eval fails
 
-#### Scenario: Previous messages
-- **WHEN** the previous reply asks for confirmation to delete a task and the phrase is "No, déjala"
-- **THEN** the eval passes only if the task still exists
-
 #### Scenario: Proposed plan
 - **WHEN** the phrase asks to organize a day
 - **THEN** the eval passes only if there is a plan with the expected tasks and no task has changed
+
+#### Scenario: Unwanted change of the settings
+- **WHEN** the phrase does not ask for a lasting change and the model changes a setting
+- **THEN** the eval fails
+
+#### Scenario: Too many corrections
+- **WHEN** the phrase has mistakes, the practice mode is on and the reply has three corrections
+- **THEN** the eval fails
 
 ### Requirement: Evals run only on request
 The evals SHALL run with their own command, because they use the paid model. The check command and GitHub Actions MUST NOT run them. They are run when the instructions, the tools or the model change.

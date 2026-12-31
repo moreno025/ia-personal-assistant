@@ -36,7 +36,7 @@ The API MUST reject with status 422, without calling the model, a message that i
 - **THEN** the response has status 422 and the model is not called
 
 ### Requirement: Behavior of the assistant
-The model SHALL receive instructions to reply in Spanish unless the user asks for another language, to be brief, to be honest, and to claim that it has done something only when a tool confirms it. They SHALL include the current date, day of the week, time and time zone, and the dates of the following 14 days with their day of the week.
+The model SHALL receive instructions to follow the settings of the assistant (see `assistant-settings`), to be brief, to be honest, and to claim that it has done something only when a tool confirms it. They SHALL include the current date, day of the week, time and time zone, and the dates of the following 14 days with their day of the week.
 
 #### Scenario: Instructions in every request
 - **WHEN** a client sends any valid message
@@ -45,6 +45,14 @@ The model SHALL receive instructions to reply in Spanish unless the user asks fo
 #### Scenario: Another day
 - **WHEN** a message is sent after midnight in the configured time zone, without restarting the API
 - **THEN** the model receives the new date
+
+#### Scenario: Settings changed
+- **WHEN** the user changes the casualness in the web app and sends a message
+- **THEN** the model receives the new casualness, without restarting the API
+
+#### Scenario: Settings not available
+- **WHEN** the settings cannot be read
+- **THEN** the stream ends with an `error` event with the code `unavailable` and the model is not called
 
 ### Requirement: Model unavailable
 The stream SHALL end with an `error` event with the code `unavailable` when the provider cannot be reached, takes too long or rejects the request, including a wrong key or a spending limit that has been reached. The event MUST NOT reveal the cause, which is written to the log.
@@ -118,7 +126,7 @@ The log MUST NOT contain the message of the user, the reply of the model, the pr
 - **THEN** the key does not appear in the log or in the response
 
 ### Requirement: Failure after a change
-When a message ends in an `error` event after a tool has changed a task, or may have changed it, the change SHALL be kept and the event SHALL say so with `changes_saved` set to true. Otherwise it SHALL be false.
+When a message ends in an `error` event after a tool has changed a task or a setting, or may have changed it, the change SHALL be kept and the event SHALL say so with `changes_saved` set to true. Otherwise it SHALL be false.
 
 #### Scenario: Provider fails after saving
 - **WHEN** a task is created and the next request to the model fails
@@ -136,6 +144,10 @@ When a message ends in an `error` event after a tool has changed a task, or may 
 - **WHEN** the agenda is viewed and the next request to the model fails
 - **THEN** the event has `changes_saved` set to false
 
+#### Scenario: Provider fails after changing a setting
+- **WHEN** the language is changed and the next request to the model fails
+- **THEN** the event has `changes_saved` set to true and the new language is kept
+
 ### Requirement: Data unavailable
 The stream SHALL end with an `error` event with the code `unavailable` when the database cannot be reached, takes too long or rejects a request. The event MUST NOT reveal the cause, which is written to the log. If the previous messages cannot be read, the model MUST NOT be called.
 
@@ -148,11 +160,15 @@ The stream SHALL end with an `error` event with the code `unavailable` when the 
 - **THEN** the stream ends with an `error` event with the code `unavailable` and there are no more requests to the model
 
 ### Requirement: Reuse of repeated text
-The API SHALL ask the provider to cache the text that is repeated between requests: the tools, the fixed instructions and, while one message is answered, the conversation. The current date and time MUST NOT prevent reusing the tools and the fixed instructions.
+The API SHALL ask the provider to cache the text that is repeated between requests: the tools, the fixed instructions and, while one message is answered, the conversation. The current date and time and the settings of the assistant MUST NOT prevent reusing the tools and the fixed instructions.
 
 #### Scenario: Two messages in a few minutes
 - **WHEN** two messages are sent two minutes apart
 - **THEN** the second one reads the tools and the fixed instructions from the cache
+
+#### Scenario: Settings changed between two messages
+- **WHEN** the language changes between two messages sent two minutes apart
+- **THEN** the second one still reads the tools and the fixed instructions from the cache
 
 ### Requirement: Text while it is written
 The API SHALL send the text of the model in `text` events as it arrives, without waiting for the end. When the model asks for tools after writing, a `discard` event SHALL tell that the text sent so far is not part of the reply.
