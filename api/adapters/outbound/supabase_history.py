@@ -5,12 +5,14 @@ from typing import Any, Literal
 from uuid import UUID
 
 from postgrest import SyncPostgrestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from adapters.outbound.supabase_client import storage_errors
 from application.history import StoredMessage
+from domain.day_plan import DayPlan
 
-COLUMNS = "role,content,created_at,input_tokens,output_tokens,deletion_requests"
+COLUMNS = "role,content,created_at,input_tokens,output_tokens,deletion_requests,plan"
+PLAN = TypeAdapter(DayPlan | None)
 
 
 class MessageRow(BaseModel):
@@ -22,6 +24,7 @@ class MessageRow(BaseModel):
     input_tokens: int | None
     output_tokens: int | None
     deletion_requests: list[UUID]
+    plan: DayPlan | None
 
 
 class SupabaseHistory:
@@ -64,6 +67,7 @@ class SupabaseHistory:
             "input_tokens": message.input_tokens,
             "output_tokens": message.output_tokens,
             "deletion_requests": list(message.deletion_requests),
+            "plan": PLAN.dump_python(message.plan, mode="json"),
         }
 
 
@@ -75,4 +79,5 @@ def _to_message(row: MessageRow) -> StoredMessage:
         input_tokens=row.input_tokens,
         output_tokens=row.output_tokens,
         deletion_requests=tuple(str(task_id) for task_id in row.deletion_requests),
+        plan=row.plan,
     )

@@ -21,7 +21,9 @@ from application.model import (
     UserMessage,
 )
 from application.storage import StorageUnavailableError
-from application.task_tools import TOOLS, WEEKDAYS, TaskTools, ToolSession
+from application.task_tools import TOOLS, TaskTools, ToolSession
+from application.tool_base import WEEKDAYS
+from domain.day_plan import DayPlan
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +43,8 @@ Replies:
 tactfully.
 
 Tasks:
-- Create, move, complete or delete tasks only when the user asks for it or dictates \
-it. If a change is your own idea, propose it and do not make it.
+- Create, move, complete, skip or delete tasks only when the user asks for it or \
+dictates it. If a change is your own idea, propose it and do not make it.
 - Never guess a day or a time that the user does not say.
 - Without a day, save the task for this week and say that it is for any day of \
 this week, so that the user can choose one.
@@ -58,6 +60,13 @@ tool fails, say so.
 - When you save or move a task, mention its day of the week, date and time.
 - Deleting a task needs a confirmation in the next message of the user. Name the \
 task and ask. Do not say that it is deleted until the tool confirms it.
+
+Plan of a day:
+- Propose a plan only when the user asks to organize a day. A comment about a busy day \
+is not a request.
+- A plan is only a proposal until the user confirms it in the next message. Do not say \
+that it is saved until the tool confirms it.
+- If the plan cannot be saved anymore, explain why and offer another one.
 
 Conversation:
 - You receive only the last messages. Those of the user start with the date on which \
@@ -99,6 +108,7 @@ class Reply:
     text: str
     created_at: dt.datetime
     awaits_deletion: bool
+    plan: DayPlan | None = None
 
 
 def ignore_event(event: ChatEvent) -> None:
@@ -136,8 +146,10 @@ class Chat:
         try:
             now = self._now()
             previous = self._history.recent(REMEMBERED_MESSAGES)
-            session = self._tools.start(
-                previous[-1].deletion_requests if previous else ()
+            session = (
+                self._tools.start(previous[-1].deletion_requests, previous[-1].plan)
+                if previous
+                else self._tools.start()
             )
             instructions = Instructions(
                 INSTRUCTIONS, describe_dates(now) + session.describe_confirmable()
@@ -158,10 +170,14 @@ class Chat:
                         input_tokens,
                         output_tokens,
                         session.deletion_requests,
+                        session.proposed_plan,
                     )
                     self._history.add(StoredMessage("user", message, now), stored)
                     return Reply(
-                        stored.text, stored.created_at, bool(stored.deletion_requests)
+                        stored.text,
+                        stored.created_at,
+                        bool(stored.deletion_requests),
+                        stored.plan,
                     )
                 if reply.outcome == "tools" and reply.text:
                     on_event(TextDiscarded())

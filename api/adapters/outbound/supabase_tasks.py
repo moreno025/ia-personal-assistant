@@ -1,6 +1,7 @@
 """Outbound adapter: tasks stored in Supabase."""
 
 import datetime as dt
+from collections.abc import Sequence
 from uuid import UUID
 
 from postgrest import SyncPostgrestClient
@@ -48,11 +49,17 @@ class SupabaseTasks:
 
     def save(self, task: Task) -> None:
         """Add the task, or replace the one with the same id."""
-        row = TaskRow.model_validate(task, from_attributes=True)
+        self.save_all([task])
+
+    def save_all(self, tasks: Sequence[Task]) -> None:
+        """Save several tasks in one request, which is one transaction."""
+        rows = [
+            TaskRow.model_validate(task, from_attributes=True).model_dump(mode="json")
+            | {"user_id": self._user_id}
+            for task in tasks
+        ]
         with storage_errors():
-            self._client.table("tasks").upsert(
-                row.model_dump(mode="json") | {"user_id": self._user_id}
-            ).execute()
+            self._client.table("tasks").upsert(rows).execute()
 
     def get(self, task_id: str) -> Task | None:
         """Return the task, or None if it does not exist."""
@@ -80,6 +87,21 @@ class SupabaseTasks:
                 .eq("user_id", self._user_id)
                 .lte("date", end.isoformat())
                 .or_(f"date.gte.{start},and(whole_week.is.true,date.gte.{monday})")
+                .execute()
+            )
+        return _to_tasks(response.data)
+
+    def pending_before(self, day: dt.date) -> list[Task]:
+        """Return the pending tasks whose last day is before that one, in any order."""
+        monday = day - dt.timedelta(days=day.weekday())
+        with storage_errors():
+            response = (
+                self._client.table("tasks")
+                .select(COLUMNS)
+                .eq("user_id", self._user_id)
+                .eq("status", TaskStatus.PENDING.value)
+                .lt("date", day.isoformat())
+                .or_(f"whole_week.is.false,date.lt.{monday}")
                 .execute()
             )
         return _to_tasks(response.data)

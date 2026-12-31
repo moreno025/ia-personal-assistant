@@ -11,6 +11,7 @@ from postgrest import SyncPostgrestClient
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.supabase_history import SupabaseHistory
 from application.history import MessageHistory, StoredMessage
+from domain.day_plan import DayPlan, PlanEntry
 
 NOW = dt.datetime(2030, 1, 15, 0, 30, 15, tzinfo=ZoneInfo("Europe/Madrid"))
 TASK_ID = "10000000-0000-4000-8000-000000000001"
@@ -40,6 +41,26 @@ def test_question_and_reply_are_kept_in_order(history: MessageHistory) -> None:
     history.add(question(), answer())
 
     assert history.recent(20) == [question(), answer()]
+
+
+def test_plan_is_the_same_after_reading_it(history: MessageHistory) -> None:
+    plan = DayPlan(
+        dt.date(2030, 1, 16),
+        dt.time(9),
+        dt.time(21),
+        (
+            PlanEntry(TASK_ID, "Dentista", dt.time(10), None, fixed=True),
+            PlanEntry(
+                "2", 'Ñu, "comillas"', dt.time(11, 5), 30, duration_proposed=True
+            ),
+        ),
+    )
+    reply = StoredMessage("assistant", "Te propongo esto", NOW, 2500, 40, plan=plan)
+
+    history.add(question("Organízame mañana"), reply)
+    history.add(question(), answer())
+
+    assert [m.plan for m in history.recent(4)] == [None, plan, None, None]
 
 
 def test_only_the_last_messages_are_returned_from_oldest_to_newest(

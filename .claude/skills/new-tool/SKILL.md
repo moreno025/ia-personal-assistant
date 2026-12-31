@@ -5,7 +5,7 @@ description: Add a tool that the assistant can use, or change an existing one. C
 
 # New tool
 
-A tool only translates between the model and a use case. Example to follow: `CompleteTask` in `api/application/task_tools.py`.
+A tool only translates between the model and a use case. Example to follow: `CompleteTask` in `api/application/task_tools.py`. What they share is in `tool_base.py`.
 
 ## 1. Before writing code
 
@@ -19,7 +19,7 @@ A tool only translates between the model and a use case. Example to follow: `Com
 
 ## 3. Tool
 
-Create a subclass of `TaskTool` and add it to `TOOLS`:
+Create a subclass of `TaskTool`, in the module of its subject (`task_tools.py`, `plan_tools.py` or a new one), and add it to `TOOLS` in `task_tools.py`:
 
 - `name`, and `changes_data = True` if it changes anything. The chat uses it to warn after a failure.
 - The docstring is what the model reads: what it does, when to use it and when not to.
@@ -44,7 +44,7 @@ Run `uv run --project api python scripts/check.py`.
 
 ## 6. Eval, with cost
 
-- Add to `api/evals/cases.py` a phrase that must use the tool and, if it changes data, another one that must not. Keep between 10 and 15 cases with invented data: replace the least useful ones.
+- Add to `api/evals/cases.py` a phrase that must use the tool and, if it changes data, another one that must not. Keep between 10 and 20 cases with invented data: replace the least useful ones.
 - Ask the user before running them. Try the new case several times first, then all of them:
 
 ```bash

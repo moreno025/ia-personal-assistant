@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from adapters.inbound.http_tasks import create_tasks_router
 from application.access import (
     Access,
     ForbiddenUserError,
@@ -20,6 +21,8 @@ from application.access import (
 )
 from application.chat import Chat, ChatEvent, IncompleteReplyError, TextWritten
 from application.model import DataUnavailableError, ReplyError
+from application.tasks import Tasks
+from domain.day_plan import DayPlan
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +35,25 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+class PlanEntryResponse(BaseModel):
+    """A task of a plan. It has no duration if a fixed task has none."""
+
+    title: str
+    time: str
+    duration_minutes: int | None
+    fixed: bool
+    duration_proposed: bool
+
+
+class PlanResponse(BaseModel):
+    """A proposed plan, as the user sees it."""
+
+    date: dt.date
+    start: str
+    end: str
+    entries: list[PlanEntryResponse]
+
+
 class MessageResponse(BaseModel):
     """A stored message, as the user sees it."""
 
@@ -39,6 +61,7 @@ class MessageResponse(BaseModel):
     text: str
     created_at: dt.datetime
     awaits_deletion: bool
+    plan: PlanResponse | None
 
 
 class TextEvent(BaseModel):
@@ -61,6 +84,7 @@ class DoneEvent(BaseModel):
     reply: str
     created_at: dt.datetime
     awaits_deletion: bool
+    plan: PlanResponse | None
 
 
 class ErrorEvent(BaseModel):
@@ -72,6 +96,26 @@ class ErrorEvent(BaseModel):
 
 
 StreamEvent = TextEvent | DiscardEvent | DoneEvent | ErrorEvent
+
+
+def _to_plan_response(plan: DayPlan | None) -> PlanResponse | None:
+    if plan is None:
+        return None
+    return PlanResponse(
+        date=plan.date,
+        start=f"{plan.start:%H:%M}",
+        end=f"{plan.end:%H:%M}",
+        entries=[
+            PlanEntryResponse(
+                title=entry.title,
+                time=f"{entry.time:%H:%M}",
+                duration_minutes=entry.duration_minutes,
+                fixed=entry.fixed,
+                duration_proposed=entry.duration_proposed,
+            )
+            for entry in plan.entries
+        ],
+    )
 
 
 def _start_reply(chat: Chat, message: str) -> Iterator[str]:
@@ -93,6 +137,7 @@ def _start_reply(chat: Chat, message: str) -> Iterator[str]:
                 reply=reply.text,
                 created_at=reply.created_at.astimezone(dt.UTC),
                 awaits_deletion=reply.awaits_deletion,
+                plan=_to_plan_response(reply.plan),
             )
         except ReplyError as error:
             last = ErrorEvent(
@@ -123,7 +168,7 @@ def _not_authenticated() -> HTTPException:
     return HTTPException(401, "Not authenticated", {"WWW-Authenticate": "Bearer"})
 
 
-def create_app(docs_enabled: bool, chat: Chat, access: Access) -> FastAPI:
+def create_app(docs_enabled: bool, chat: Chat, access: Access, tasks: Tasks) -> FastAPI:
     """Create the application. Every endpoint of `private` requires a session."""
 
     def require_access(credentials: Credentials) -> None:
@@ -170,9 +215,11 @@ def create_app(docs_enabled: bool, chat: Chat, access: Access) -> FastAPI:
                 text=message.text,
                 created_at=message.created_at.astimezone(dt.UTC),
                 awaits_deletion=bool(message.deletion_requests),
+                plan=_to_plan_response(message.plan),
             )
             for message in messages
         ]
 
+    private.include_router(create_tasks_router(tasks))
     app.include_router(private)
     return app

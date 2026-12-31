@@ -38,6 +38,7 @@ from application.model import (
 from application.storage import StorageUnavailableError
 from application.task_tools import TaskTools
 from application.tasks import Tasks
+from domain.task import Task
 
 AUTHORIZED = UUID("00000000-0000-4000-8000-00000000000a")
 OTHER = UUID("00000000-0000-4000-8000-00000000000b")
@@ -129,12 +130,15 @@ def create_client(
     docs_enabled: bool = False,
     history: MemoryHistory | None = None,
     authorization: str | None = "Bearer mine",
+    repository: MemoryTasks | None = None,
 ) -> TestClient:
-    tools = TaskTools(Tasks(MemoryTasks(), lambda: NOW))
-    chat = Chat(model or FakeModel(), tools, history or MemoryHistory(), lambda: NOW)
+    tasks = Tasks(repository or MemoryTasks(), lambda: NOW)
+    chat = Chat(
+        model or FakeModel(), TaskTools(tasks), history or MemoryHistory(), lambda: NOW
+    )
     access = Access(FakeSessions(), AUTHORIZED)
     return TestClient(
-        create_app(docs_enabled=docs_enabled, chat=chat, access=access),
+        create_app(docs_enabled=docs_enabled, chat=chat, access=access, tasks=tasks),
         headers={"Authorization": authorization} if authorization else None,
     )
 
@@ -147,7 +151,14 @@ def open_endpoints(app: FastAPI) -> set[str]:
         for route in iter_route_contexts(app.routes)
         for method in route.methods or {"GET"}
     }
-    assert {("POST", "/chat"), ("GET", "/messages")} <= endpoints
+    assert {
+        ("POST", "/chat"),
+        ("GET", "/messages"),
+        ("GET", "/agenda"),
+        ("POST", "/tasks"),
+        ("PATCH", "/tasks/{task_id}"),
+        ("DELETE", "/tasks/{task_id}"),
+    } <= endpoints
     return {
         f"{method} {path}"
         for method, path in endpoints
@@ -165,11 +176,11 @@ def test_only_health_is_open() -> None:
 def test_endpoint_without_protection_is_detected() -> None:
     app = create_client().app
     assert isinstance(app, FastAPI)
-    router = APIRouter(prefix="/tasks")
-    router.add_api_route("/{task_id}", lambda: None, methods=["DELETE"])
+    router = APIRouter(prefix="/goals")
+    router.add_api_route("/{goal_id}", lambda: None, methods=["DELETE"])
     app.include_router(router)
 
-    assert open_endpoints(app) == {"GET /health", "DELETE /tasks/{task_id}"}
+    assert open_endpoints(app) == {"GET /health", "DELETE /goals/{goal_id}"}
 
 
 @pytest.mark.parametrize(
@@ -253,6 +264,7 @@ def test_chat_sends_the_text_and_then_the_finished_reply() -> None:
             "reply": "Hola, ¿qué tal?",
             "created_at": "2030-01-15T18:00:00Z",
             "awaits_deletion": False,
+            "plan": None,
         },
     ]
 
@@ -447,14 +459,56 @@ def test_messages_have_only_what_the_user_sees() -> None:
             "text": "Borra el dentista",
             "created_at": "2030-01-15T18:00:00Z",
             "awaits_deletion": False,
+            "plan": None,
         },
         {
             "role": "assistant",
             "text": "¿Lo borro?",
             "created_at": "2030-01-15T18:00:00Z",
             "awaits_deletion": True,
+            "plan": None,
         },
     ]
+
+
+def test_plan_is_in_the_reply_and_in_its_message_without_identifiers() -> None:
+    tomorrow = dt.date(2030, 1, 16)
+    repository = MemoryTasks()
+    repository.save(Task("id-1", "Dentista", tomorrow, dt.time(10)))
+    repository.save(Task("id-2", "Gimnasio", tomorrow))
+    placed = [{"task_id": "id-2", "time": "18:00", "duration_minutes": 60}]
+    arguments = {"date": "2030-01-16", "start": None, "end": None, "tasks": placed}
+    model = FakeModel(call=ToolCall("call_1", "plan_day", arguments))
+    client = create_client(model, repository=repository)
+
+    response = client.post("/chat", json={"message": "Organízame mañana"})
+    repository.delete("id-2")
+    messages = client.get("/messages")
+
+    plan = {
+        "date": "2030-01-16",
+        "start": "09:00",
+        "end": "21:00",
+        "entries": [
+            {
+                "title": "Dentista",
+                "time": "10:00",
+                "duration_minutes": None,
+                "fixed": True,
+                "duration_proposed": False,
+            },
+            {
+                "title": "Gimnasio",
+                "time": "18:00",
+                "duration_minutes": 60,
+                "fixed": False,
+                "duration_proposed": True,
+            },
+        ],
+    }
+    assert events_of(response)[-1]["plan"] == plan
+    assert [message["plan"] for message in messages.json()] == [None, plan]
+    assert "id-" not in response.text + messages.text
 
 
 def test_there_can_be_no_messages_yet() -> None:

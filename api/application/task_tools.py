@@ -1,68 +1,30 @@
-"""Tools that let the model manage the tasks.
-
-The model reads the docstring of each tool and the description of its fields.
-"""
+"""Tools that let the model manage the tasks, and the session that runs every tool."""
 
 import datetime as dt
 import inspect
-import json
-import re
-from abc import abstractmethod
 from collections.abc import Iterable
-from dataclasses import dataclass, field
-from typing import Annotated, Any, ClassVar
+from typing import Any
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Field,
-    ValidationError,
-    WithJsonSchema,
-)
+from pydantic import Field, ValidationError
 
+from application.day_plan import DayPlanner, InvalidPlanError
 from application.model import ToolCall, ToolDefinition, ToolResult
-from application.tasks import TaskNotFoundError, Tasks
-from domain.task import InvalidTaskError, Task, TaskStatus
-
-TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
-WEEKDAYS = (
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
+from application.plan_tools import (
+    PlanDay,
+    PlanNotConfirmedError,
+    SavePlan,
+    describe_plan,
 )
-
-
-def _parse_time(value: object) -> dt.time:
-    if not isinstance(value, str) or not re.fullmatch(TIME_PATTERN, value):
-        raise ValueError("must be HH:MM, from 00:00 to 23:59")
-    return dt.time.fromisoformat(value)
-
-
-HourAndMinute = Annotated[
-    dt.time,
-    BeforeValidator(_parse_time),
-    WithJsonSchema({"type": "string", "pattern": TIME_PATTERN}),
-]
-
-
-def _describe(task: Task) -> dict[str, Any]:
-    day = None if task.whole_week else task.date
-    return {
-        "id": task.id,
-        "title": task.title,
-        "date": day.isoformat() if day else None,
-        "weekday": WEEKDAYS[day.weekday()] if day else None,
-        "any_day_from": None if day else task.date.isoformat(),
-        "any_day_until": None if day else task.last_day.isoformat(),
-        "time": task.time.strftime("%H:%M") if task.time else None,
-        "duration_minutes": task.duration_minutes,
-        "status": task.status.value,
-    }
+from application.tasks import TaskNotFoundError, Tasks
+from application.tool_base import (
+    HourAndMinute,
+    TaskTool,
+    ToolContext,
+    describe_task,
+    to_json,
+)
+from domain.day_plan import DayPlan
+from domain.task import InvalidTaskError, Task, TaskStatus
 
 
 class UnseenTasksError(Exception):
@@ -71,7 +33,7 @@ class UnseenTasksError(Exception):
     def __init__(self, tasks: list[Task]) -> None:
         super().__init__(
             "There are already these pending tasks for that day or week: "
-            f"{_to_json([_describe(task) for task in tasks])}. "
+            f"{to_json([describe_task(task) for task in tasks])}. "
             "Compare what they mean, not only their words. If the new one is the "
             "same thing, do not create it: move the existing one if the user gives "
             "a new day or time, or say that it already existed. If it is a different "
@@ -87,37 +49,9 @@ class DeletionNotConfirmedError(Exception):
     def __init__(self, task: Task) -> None:
         super().__init__(
             f"The user has not confirmed yet that this task must be deleted: "
-            f"{_to_json(_describe(task))}. Do not call delete_task again now: name the "
-            "task in your reply and ask the user to confirm that it must be deleted"
+            f"{to_json(describe_task(task))}. Do not call delete_task again now: name "
+            "the task in your reply and ask the user to confirm that it must be deleted"
         )
-
-
-@dataclass
-class ToolContext:
-    """What the tools can use while one message is answered.
-
-    `confirmable` has the tasks that the previous reply asked to delete, and
-    `deletion_requests` the ones that need a confirmation in the next message.
-    """
-
-    tasks: Tasks
-    confirmable: frozenset[str] = frozenset()
-    deletion_requests: list[str] = field(default_factory=list)
-    seen: set[str] = field(default_factory=set)
-    just_shown: set[str] = field(default_factory=set)
-
-
-class TaskTool(BaseModel):
-    """Base of the tools: the fields are the arguments that the model sends."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    name: ClassVar[str]
-    changes_data: ClassVar[bool]
-
-    @abstractmethod
-    def run(self, context: ToolContext) -> dict[str, Any]:
-        """Do the work and return what the model needs to know."""
 
 
 class CreateTask(TaskTool):
@@ -161,14 +95,14 @@ class CreateTask(TaskTool):
             raise UnseenTasksError(unseen)
         context.tasks.add(task)
         context.seen.add(task.id)
-        return _describe(task)
+        return describe_task(task)
 
 
 class ViewAgenda(TaskTool):
-    """Read the pending and done tasks of some days, up to 31 at a time.
+    """Read the pending, done and skipped tasks of some days, up to 31 at a time.
 
     It includes the tasks for any day of the weeks of those days. Use it also to find
-    the id of a task before moving or completing it.
+    the id of a task before changing it.
     """
 
     name = "view_agenda"
@@ -180,7 +114,22 @@ class ViewAgenda(TaskTool):
     def run(self, context: ToolContext) -> dict[str, Any]:
         found = context.tasks.agenda(self.start, self.end)
         context.just_shown.update(task.id for task in found)
-        return {"tasks": [_describe(task) for task in found]}
+        return {"tasks": [describe_task(task) for task in found]}
+
+
+class ViewOverdue(TaskTool):
+    """Read the overdue tasks: the pending ones whose day or week has passed.
+
+    It returns all of them, from the oldest to the newest, without a limit of days.
+    """
+
+    name = "view_overdue"
+    changes_data = False
+
+    def run(self, context: ToolContext) -> dict[str, Any]:
+        found = context.tasks.overdue()
+        context.just_shown.update(task.id for task in found)
+        return {"tasks": [describe_task(task) for task in found]}
 
 
 class MoveTask(TaskTool):
@@ -192,7 +141,7 @@ class MoveTask(TaskTool):
     name = "move_task"
     changes_data = True
 
-    task_id: str = Field(description="Id returned by view_agenda or create_task")
+    task_id: str = Field(description="Id returned by another tool")
     date: dt.date | None = Field(description="New day. Null to keep the current one")
     time: HourAndMinute | None = Field(
         description="New start time as HH:MM, 24 hours. Null to keep the current one"
@@ -202,7 +151,7 @@ class MoveTask(TaskTool):
     )
 
     def run(self, context: ToolContext) -> dict[str, Any]:
-        return _describe(
+        return describe_task(
             context.tasks.move(self.task_id, self.date, self.time, self.whole_week)
         )
 
@@ -217,10 +166,26 @@ class CompleteTask(TaskTool):
     name = "complete_task"
     changes_data = True
 
-    task_id: str = Field(description="Id returned by view_agenda or create_task")
+    task_id: str = Field(description="Id returned by another tool")
 
     def run(self, context: ToolContext) -> dict[str, Any]:
-        return _describe(context.tasks.complete(self.task_id))
+        return describe_task(context.tasks.complete(self.task_id))
+
+
+class SkipTask(TaskTool):
+    """Mark a task as skipped: it was not done and will not be, but it is kept.
+
+    Use it only when the user says that they are not going to do it. If they ask to
+    delete it, use delete_task. If several tasks match, ask which one.
+    """
+
+    name = "skip_task"
+    changes_data = True
+
+    task_id: str = Field(description="Id returned by another tool")
+
+    def run(self, context: ToolContext) -> dict[str, Any]:
+        return describe_task(context.tasks.skip(self.task_id))
 
 
 class DeleteTask(TaskTool):
@@ -245,20 +210,30 @@ class DeleteTask(TaskTool):
             if task.id not in context.deletion_requests:
                 context.deletion_requests.append(task.id)
             raise DeletionNotConfirmedError(task)
-        return {"deleted": _describe(context.tasks.delete(self.task_id))}
+        return {"deleted": describe_task(context.tasks.delete(self.task_id))}
 
 
 TOOLS: dict[str, type[TaskTool]] = {
     tool.name: tool
-    for tool in (CreateTask, ViewAgenda, MoveTask, CompleteTask, DeleteTask)
+    for tool in (
+        CreateTask,
+        ViewAgenda,
+        ViewOverdue,
+        MoveTask,
+        CompleteTask,
+        SkipTask,
+        DeleteTask,
+        PlanDay,
+        SavePlan,
+    )
 }
 
 
 class ToolSession:
     """Run the calls that the model asks for while one message is answered."""
 
-    def __init__(self, tasks: Tasks, confirmable: Iterable[str] = ()) -> None:
-        self._context = ToolContext(tasks, frozenset(confirmable))
+    def __init__(self, context: ToolContext) -> None:
+        self._context = context
         self.failed_while_changing = False
 
     @property
@@ -266,20 +241,39 @@ class ToolSession:
         """Return the tasks that the user must confirm in the next message."""
         return tuple(self._context.deletion_requests)
 
+    @property
+    def proposed_plan(self) -> DayPlan | None:
+        """Return the plan that the user can confirm in the next message."""
+        return self._context.proposed_plan
+
     def describe_confirmable(self) -> str:
-        """Write the tasks that this message can confirm, or nothing."""
+        """Write the deletions and the plan that this message can confirm, if any."""
+        return self._describe_deletions() + self._describe_pending_plan()
+
+    def _describe_deletions(self) -> str:
         waiting = []
         for task_id in sorted(self._context.confirmable):
             try:
-                waiting.append(_describe(self._context.tasks.find(task_id)))
+                waiting.append(describe_task(self._context.tasks.find(task_id)))
             except TaskNotFoundError:
                 continue
         if not waiting:
             return ""
         return (
             "Your previous reply asked the user to confirm the deletion of these "
-            f"tasks: {_to_json(waiting)}. If the new message confirms it, call "
+            f"tasks: {to_json(waiting)}. If the new message confirms it, call "
             "delete_task with their id. If not, do not delete them.\n"
+        )
+
+    def _describe_pending_plan(self) -> str:
+        plan = self._context.pending_plan
+        if plan is None:
+            return ""
+        return (
+            "Your previous reply proposed this plan, which is not saved: "
+            f"{to_json(describe_plan(plan))}. If the new message confirms it, call "
+            "save_plan. If it asks for a change, call plan_day with the whole plan "
+            "again. If not, do not save it.\n"
         )
 
     def results_sent(self) -> None:
@@ -300,6 +294,8 @@ class ToolSession:
             TaskNotFoundError,
             UnseenTasksError,
             DeletionNotConfirmedError,
+            InvalidPlanError,
+            PlanNotConfirmedError,
         ) as error:
             return _error(call, str(error))
         except Exception:
@@ -307,7 +303,7 @@ class ToolSession:
             raise
         return ToolResult(
             call_id=call.id,
-            content=_to_json(content),
+            content=to_json(content),
             data_changed=tool.changes_data,
         )
 
@@ -317,23 +313,31 @@ class TaskTools:
 
     def __init__(self, tasks: Tasks) -> None:
         self._tasks = tasks
+        self._planner = DayPlanner(tasks)
         self.definitions = [_define(tool) for tool in TOOLS.values()]
 
-    def start(self, confirmable: Iterable[str] = ()) -> ToolSession:
+    def start(
+        self, confirmable: Iterable[str] = (), pending_plan: DayPlan | None = None
+    ) -> ToolSession:
         """Create a session in which the model has not seen any task yet.
 
-        Only the tasks in `confirmable` can be deleted.
+        Only the tasks in `confirmable` can be deleted, and only `pending_plan` can
+        be saved.
         """
-        return ToolSession(self._tasks, confirmable)
-
-
-def _to_json(content: object) -> str:
-    return json.dumps(content, ensure_ascii=False)
+        return ToolSession(
+            ToolContext(
+                self._tasks,
+                self._planner,
+                pending_plan=pending_plan,
+                confirmable=frozenset(confirmable),
+            )
+        )
 
 
 def _define(tool: type[TaskTool]) -> ToolDefinition:
     schema = tool.model_json_schema()
     schema.pop("description", None)
+    schema.setdefault("required", [])
     return ToolDefinition(tool.name, inspect.getdoc(tool) or "", schema)
 
 

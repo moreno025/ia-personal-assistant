@@ -1,12 +1,12 @@
 """Use cases of the tasks and the port that stores them."""
 
 import datetime as dt
-from collections.abc import Callable
-from dataclasses import replace
-from typing import Protocol
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from typing import Protocol, TypedDict
 from uuid import uuid4
 
-from domain.task import InvalidTaskError, Task, TaskStatus
+from domain.task import InvalidTaskError, InvalidTaskReason, Task, TaskStatus
 
 MAX_AGENDA_DAYS = 31
 
@@ -22,6 +22,10 @@ class TaskRepository(Protocol):
         """Add the task, or replace the one with the same id."""
         ...
 
+    def save_all(self, tasks: Sequence[Task]) -> None:
+        """Save several tasks: all of them or none."""
+        ...
+
     def get(self, task_id: str) -> Task | None:
         """Return the task, or None if it does not exist."""
         ...
@@ -34,6 +38,29 @@ class TaskRepository(Protocol):
         """Return the tasks that share a day with the range, in any order."""
         ...
 
+    def pending_before(self, day: dt.date) -> list[Task]:
+        """Return the pending tasks whose last day is before that one, in any order."""
+        ...
+
+
+class TaskChanges(TypedDict, total=False):
+    """What changes in a task. A missing key keeps the value and None removes it."""
+
+    title: str
+    date: dt.date
+    time: dt.time | None
+    duration_minutes: int | None
+    whole_week: bool
+
+
+@dataclass(frozen=True)
+class Overview:
+    """The tasks of some days and the overdue ones, at the same moment."""
+
+    today: dt.date
+    tasks: list[Task]
+    overdue: list[Task]
+
 
 class Tasks:
     """Create, look up and change the tasks of the user."""
@@ -44,6 +71,10 @@ class Tasks:
         """Receive the storage and a clock in the time zone of the user."""
         self._repository = repository
         self._now = now
+
+    def now(self) -> dt.datetime:
+        """Return the current time in the time zone of the user."""
+        return self._now()
 
     def create(
         self,
@@ -86,12 +117,28 @@ class Tasks:
     def agenda(self, start: dt.date, end: dt.date) -> list[Task]:
         """Return the tasks of some days in order, or raise InvalidTaskError."""
         if end < start:
-            raise InvalidTaskError("The range ends before it starts")
+            raise InvalidTaskError(
+                InvalidTaskReason.INVALID_RANGE, "The range ends before it starts"
+            )
         if (end - start).days + 1 > MAX_AGENDA_DAYS:
             raise InvalidTaskError(
-                f"The range must not have more than {MAX_AGENDA_DAYS} days"
+                InvalidTaskReason.INVALID_RANGE,
+                f"The range must not have more than {MAX_AGENDA_DAYS} days",
             )
         return sorted(self._repository.between(start, end), key=_agenda_order)
+
+    def overdue(self) -> list[Task]:
+        """Return the pending tasks whose day or week has passed, oldest first."""
+        return self._overdue_on(self._now().date())
+
+    def overview(
+        self, start: dt.date | None = None, end: dt.date | None = None
+    ) -> Overview:
+        """Return the agenda of some days, or of today, and the overdue tasks."""
+        today = self._now().date()
+        return Overview(
+            today, self.agenda(start or today, end or today), self._overdue_on(today)
+        )
 
     def move(
         self,
@@ -105,11 +152,11 @@ class Tasks:
         With `whole_week`, leave the task for any day of the week of that date.
         Raise TaskNotFoundError or InvalidTaskError if it is not possible.
         """
-        task = self.find(task_id)
-        if task.status is TaskStatus.DONE:
-            raise InvalidTaskError("The task is already done")
+        task = self._find_pending(task_id)
         if date is None and time is None and not whole_week:
-            raise InvalidTaskError("A new date or a new time is missing")
+            raise InvalidTaskError(
+                InvalidTaskReason.NO_CHANGES, "A new date or a new time is missing"
+            )
         moved = replace(
             task,
             date=date or task.date,
@@ -117,16 +164,62 @@ class Tasks:
             whole_week=whole_week or (task.whole_week and date is None),
         )
         self._reject_past(moved)
-        if moved.last_day > task.last_day:
-            moved = replace(moved, times_postponed=task.times_postponed + 1)
-        self._repository.save(moved)
-        return moved
+        return self._save_change(task, moved)
+
+    def edit(self, task_id: str, changes: TaskChanges) -> Task:
+        """Change the content of a pending task.
+
+        A new date without `whole_week` leaves the task for that day, and a week
+        removes the time. Raise TaskNotFoundError or InvalidTaskError if it is not
+        possible.
+        """
+        task = self._find_pending(task_id)
+        if not changes:
+            raise InvalidTaskError(InvalidTaskReason.NO_CHANGES, "Nothing changes")
+        whole_week = changes.get(
+            "whole_week", task.whole_week and "date" not in changes
+        )
+        if task.whole_week and not whole_week and "date" not in changes:
+            raise InvalidTaskError(InvalidTaskReason.MISSING_DAY, "The day is missing")
+        edited = replace(
+            task,
+            title=changes.get("title", task.title),
+            date=changes.get("date", task.date),
+            time=changes.get("time", None if whole_week else task.time),
+            duration_minutes=changes.get("duration_minutes", task.duration_minutes),
+            whole_week=whole_week,
+        )
+        if (edited.date, edited.whole_week) != (task.date, task.whole_week):
+            self._reject_past(edited)
+        return self._save_change(task, edited)
+
+    def save_together(self, tasks: Sequence[Task]) -> None:
+        """Save several tasks whose changes were already checked: all or none."""
+        self._repository.save_all(tasks)
 
     def complete(self, task_id: str) -> Task:
         """Mark a task as done, or raise TaskNotFoundError."""
         done = replace(self.find(task_id), status=TaskStatus.DONE)
         self._repository.save(done)
         return done
+
+    def skip(self, task_id: str) -> Task:
+        """Mark a task as not done and not pending anymore, but keep it.
+
+        Raise TaskNotFoundError, or InvalidTaskError if it is done.
+        """
+        task = self.find(task_id)
+        if task.status is TaskStatus.DONE:
+            raise _not_pending(task)
+        skipped = replace(task, status=TaskStatus.SKIPPED)
+        self._repository.save(skipped)
+        return skipped
+
+    def reopen(self, task_id: str) -> Task:
+        """Set a task back to pending, or raise TaskNotFoundError."""
+        pending = replace(self.find(task_id), status=TaskStatus.PENDING)
+        self._repository.save(pending)
+        return pending
 
     def delete(self, task_id: str) -> Task:
         """Delete a task permanently and return it, or raise TaskNotFoundError."""
@@ -141,10 +234,28 @@ class Tasks:
             raise TaskNotFoundError("There is no task with that id")
         return task
 
+    def _find_pending(self, task_id: str) -> Task:
+        task = self.find(task_id)
+        if task.status is not TaskStatus.PENDING:
+            raise _not_pending(task)
+        return task
+
+    def _overdue_on(self, today: dt.date) -> list[Task]:
+        return sorted(self._repository.pending_before(today), key=_overdue_order)
+
+    def _save_change(self, before: Task, after: Task) -> Task:
+        if after.last_day > before.last_day:
+            after = replace(after, times_postponed=before.times_postponed + 1)
+        self._repository.save(after)
+        return after
+
     def _reject_past(self, task: Task) -> None:
         today = self._now().date()
         if task.last_day < today:
-            raise InvalidTaskError(f"The date is in the past: today is {today}")
+            raise InvalidTaskError(
+                InvalidTaskReason.PAST_DATE,
+                f"The date is in the past: today is {today}",
+            )
 
     def _reject_identical(self, new: Task) -> None:
         for task in self._repository.between(new.date, new.date):
@@ -154,7 +265,19 @@ class Tasks:
                 and (task.date, task.time, task.whole_week)
                 == (new.date, new.time, new.whole_week)
             ):
-                raise InvalidTaskError("The same task already exists")
+                raise InvalidTaskError(
+                    InvalidTaskReason.DUPLICATE, "The same task already exists"
+                )
+
+
+def _not_pending(task: Task) -> InvalidTaskError:
+    return InvalidTaskError(
+        InvalidTaskReason.NOT_PENDING, f"The task is already {task.status.value}"
+    )
+
+
+def _overdue_order(task: Task) -> tuple[dt.date, bool, dt.time]:
+    return task.last_day, task.whole_week, task.time or dt.time.min
 
 
 def _agenda_order(task: Task) -> tuple[bool, dt.date, bool, dt.time]:

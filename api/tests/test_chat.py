@@ -78,7 +78,7 @@ class FakeModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        assert len(tools) == 5
+        assert len(tools) == 9
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
@@ -594,3 +594,134 @@ def test_unexpected_error_tells_if_something_may_have_changed(
     assert "Unexpected error: RuntimeError" in caplog.text
     assert "in fail" in caplog.text
     assert private not in caplog.text
+
+
+def plan(time: str, title: str = "private") -> ToolCall:
+    placed = [{"task_id": "gym", "time": time, "duration_minutes": 60}]
+    arguments = {"date": "2030-01-16", "start": None, "end": None, "tasks": placed}
+    return ToolCall(title, "plan_day", arguments)
+
+
+SAVE_PLAN = ToolCall("save", "save_plan", {})
+GYM = Task("gym", "Gimnasio", TOMORROW)
+
+
+@pytest.fixture
+def gym() -> MemoryTasks:
+    repository = MemoryTasks()
+    repository.save(GYM)
+    return repository
+
+
+def test_plan_is_saved_with_the_next_message_even_after_a_restart(
+    gym: MemoryTasks,
+) -> None:
+    history = MemoryHistory()
+    tasks = Tasks(gym, lambda: NOW)
+    model = FakeModel(asks_for(plan("08:00")), asks_for(plan("18:00")), finished())
+    reply = create_chat(model, tasks, history).reply("Organízame mañana")
+
+    assert reply.plan is not None
+    assert [entry.time for entry in reply.plan.entries] == [dt.time(18)]
+    assert history.recent(1)[0].plan == reply.plan
+    assert gym.get("gym") == GYM
+
+    after_restart = FakeModel(asks_for(SAVE_PLAN), finished("Guardado"))
+    saved = create_chat(after_restart, tasks, history).reply("Sí, guarda el plan")
+
+    assert "Gimnasio" in after_restart.received[0][0].current
+    assert after_restart.received[0][0].fixed == INSTRUCTIONS
+    assert saved.plan is None
+    assert gym.get("gym") == Task("gym", "Gimnasio", TOMORROW, dt.time(18), 60)
+
+
+def test_plan_expires_if_the_next_message_does_not_confirm_it(
+    gym: MemoryTasks,
+) -> None:
+    model = FakeModel(
+        asks_for(plan("18:00")),
+        finished("¿Lo guardo?"),
+        finished("Hace sol"),
+        asks_for(SAVE_PLAN),
+        finished("¿Lo propongo otra vez?"),
+    )
+    chat = create_chat(model, Tasks(gym, lambda: NOW))
+
+    for message in ("Organízame mañana", "¿Qué tiempo hace?", "Vale, guárdalo"):
+        chat.reply(message)
+
+    assert model.last_results().results[0].is_error
+    assert gym.get("gym") == GYM
+
+
+def test_changed_plan_needs_its_own_confirmation(gym: MemoryTasks) -> None:
+    model = FakeModel(
+        asks_for(plan("18:00")),
+        finished(),
+        asks_for(plan("19:00"), SAVE_PLAN),
+        finished(),
+        asks_for(SAVE_PLAN),
+        finished(),
+    )
+    chat = create_chat(model, Tasks(gym, lambda: NOW))
+
+    chat.reply("Organízame mañana")
+    changed = chat.reply("El gimnasio más tarde")
+
+    assert changed.plan is not None
+    assert gym.get("gym") == GYM
+
+    chat.reply("Sí, guarda el plan")
+    assert gym.get("gym") == Task("gym", "Gimnasio", TOMORROW, dt.time(19), 60)
+
+
+def test_failure_while_saving_a_plan_warns_and_the_answer_can_be_repeated() -> None:
+    class BrokenOnce(MemoryTasks):
+        broken = True
+
+        def save_all(self, tasks: Sequence[Task]) -> None:
+            if self.broken:
+                self.broken = False
+                raise StorageUnavailableError
+            super().save_all(tasks)
+
+    repository = BrokenOnce()
+    repository.save(GYM)
+    model = FakeModel(
+        asks_for(plan("18:00")),
+        finished(),
+        asks_for(SAVE_PLAN),
+        asks_for(SAVE_PLAN),
+        finished(),
+    )
+    chat = create_chat(model, Tasks(repository, lambda: NOW))
+    chat.reply("Organízame mañana")
+
+    with pytest.raises(DataUnavailableError) as error:
+        chat.reply("Sí, guarda el plan")
+    assert error.value.changes_saved
+    assert repository.get("gym") == GYM
+
+    chat.reply("Sí, guarda el plan")
+    assert repository.get("gym") != GYM
+
+
+def test_log_does_not_contain_the_plan(
+    gym: MemoryTasks, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    model = FakeModel(
+        asks_for(plan("08:00"), plan("18:00")),
+        finished(),
+        asks_for(SAVE_PLAN),
+        finished(),
+    )
+    chat = create_chat(model, Tasks(gym, lambda: NOW))
+
+    chat.reply("Organízame mañana")
+    chat.reply("Sí")
+
+    assert "name=plan_day ok=False" in caplog.text
+    assert "name=save_plan ok=True" in caplog.text
+    for private in ("Gimnasio", "18:00", "2030-01-16", "gym"):
+        assert private not in caplog.text

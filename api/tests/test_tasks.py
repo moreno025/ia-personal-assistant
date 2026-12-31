@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from adapters.outbound.memory_tasks import MemoryTasks
-from application.tasks import TaskNotFoundError, Tasks
-from domain.task import InvalidTaskError, Task, TaskStatus
+from application.tasks import TaskChanges, TaskNotFoundError, Tasks
+from domain.task import InvalidTaskError, InvalidTaskReason, Task, TaskStatus
 
 MADRID = ZoneInfo("Europe/Madrid")
 TODAY = dt.date(2030, 1, 15)
@@ -147,14 +147,18 @@ def test_new_time_does_not_leave_a_task_in_the_past() -> None:
     assert repository.get("1") == overdue
 
 
-def test_done_task_is_not_moved() -> None:
+@pytest.mark.parametrize("status", ["done", "skipped"])
+def test_task_that_is_not_pending_is_not_moved_or_edited(status: str) -> None:
     tasks = create_tasks()
-    done = tasks.complete(tasks.create("Dentista", TODAY).id)
+    task = tasks.create("Dentista", TODAY)
+    closed = tasks.complete(task.id) if status == "done" else tasks.skip(task.id)
 
-    with pytest.raises(InvalidTaskError, match="already done"):
-        tasks.move(done.id, TOMORROW)
+    with pytest.raises(InvalidTaskError, match=f"already {status}"):
+        tasks.move(task.id, TOMORROW)
+    with pytest.raises(InvalidTaskError, match=f"already {status}"):
+        tasks.edit(task.id, {"title": "Otra"})
 
-    assert tasks.agenda(TODAY, TOMORROW) == [done]
+    assert tasks.agenda(TODAY, TOMORROW) == [closed]
 
 
 def test_completed_task_stays_done_when_completed_again() -> None:
@@ -177,6 +181,12 @@ def test_unknown_task_is_not_moved_or_completed() -> None:
         tasks.complete("unknown")
     with pytest.raises(TaskNotFoundError):
         tasks.delete("unknown")
+    with pytest.raises(TaskNotFoundError):
+        tasks.skip("unknown")
+    with pytest.raises(TaskNotFoundError):
+        tasks.reopen("unknown")
+    with pytest.raises(TaskNotFoundError):
+        tasks.edit("unknown", {"title": "Otra"})
 
 
 @pytest.mark.parametrize("done", [False, True])
@@ -316,3 +326,158 @@ def test_identical_task_of_the_week_is_rejected() -> None:
         tasks.create("comprar leche", None)
 
     assert tasks.create("Comprar leche", MONDAY + dt.timedelta(days=1))
+
+
+def with_stored(*stored: Task) -> Tasks:
+    """Return the use cases with tasks that could not be created today."""
+    repository = MemoryTasks()
+    for task in stored:
+        repository.save(task)
+    return Tasks(repository, lambda: dt.datetime(2030, 1, 15, 18, tzinfo=MADRID))
+
+
+LAST_WEEK = dt.date(2030, 1, 7)
+OVERDUE = Task("1", "Dentista", YESTERDAY, dt.time(10), 30)
+
+
+def test_overdue_tasks_go_from_the_oldest_to_the_newest() -> None:
+    late = Task("2", "Tarde", dt.date(2030, 1, 10), dt.time(20))
+    early = Task("3", "Pronto", dt.date(2030, 1, 10), dt.time(9))
+    week = Task("4", "Semana", LAST_WEEK, whole_week=True)
+    last_year = Task("5", "Antigua", dt.date(2029, 1, 10))
+    tasks = with_stored(OVERDUE, week, late, early, last_year)
+    tasks.create("Hoy", TODAY, dt.time(10))
+    tasks.create("Esta semana", None)
+
+    assert tasks.overdue() == [last_year, early, late, week, OVERDUE]
+
+
+def test_overview_has_today_its_tasks_and_the_overdue_ones() -> None:
+    tasks = with_stored(OVERDUE)
+    today = tasks.create("Hoy", TODAY)
+    tomorrow = tasks.create("Mañana", TOMORROW)
+
+    overview = tasks.overview()
+    assert (overview.today, overview.tasks, overview.overdue) == (
+        TODAY,
+        [today],
+        [OVERDUE],
+    )
+    assert tasks.overview(TOMORROW, TOMORROW).tasks == [tomorrow]
+
+
+def test_skipped_task_is_not_overdue_but_stays_in_its_day() -> None:
+    tasks = with_stored(OVERDUE)
+
+    skipped = tasks.skip(OVERDUE.id)
+
+    assert skipped.status is TaskStatus.SKIPPED
+    assert tasks.skip(OVERDUE.id) == skipped
+    assert tasks.overdue() == []
+    assert tasks.agenda(YESTERDAY, YESTERDAY) == [skipped]
+
+
+def test_done_task_is_not_skipped_but_a_skipped_one_can_be_completed() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY)
+    tasks.skip(task.id)
+
+    assert tasks.complete(task.id).status is TaskStatus.DONE
+    with pytest.raises(InvalidTaskError, match="already done"):
+        tasks.skip(task.id)
+    assert tasks.find(task.id).status is TaskStatus.DONE
+
+
+def test_reopened_task_is_pending_with_the_same_content() -> None:
+    tasks = with_stored(OVERDUE)
+
+    tasks.complete(OVERDUE.id)
+    assert tasks.reopen(OVERDUE.id) == OVERDUE
+    tasks.skip(OVERDUE.id)
+    assert tasks.reopen(OVERDUE.id) == OVERDUE
+    assert tasks.reopen(OVERDUE.id) == OVERDUE
+    assert tasks.overdue() == [OVERDUE]
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"title": " Médico "}, ("Médico", TODAY, dt.time(10), 30)),
+        ({"time": None}, ("Dentista", TODAY, None, 30)),
+        ({"duration_minutes": None}, ("Dentista", TODAY, dt.time(10), None)),
+        (
+            {"date": TOMORROW, "time": dt.time(0), "duration_minutes": 5},
+            ("Dentista", TOMORROW, dt.time(0), 5),
+        ),
+    ],
+)
+def test_edit_changes_what_is_given_and_removes_what_is_none(
+    changes: TaskChanges, expected: tuple[object, ...]
+) -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY, dt.time(10), duration_minutes=30)
+
+    edited = tasks.edit(task.id, changes)
+
+    assert (
+        edited.title,
+        edited.date,
+        edited.time,
+        edited.duration_minutes,
+    ) == expected
+    assert tasks.agenda(TODAY, TOMORROW) == [edited]
+
+
+def test_edit_from_a_day_to_the_week_and_back() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Compra", TODAY, dt.time(10))
+
+    week = tasks.edit(task.id, {"whole_week": True})
+    assert (week.whole_week, week.date, week.time) == (True, MONDAY, None)
+    with pytest.raises(InvalidTaskError, match="day is missing"):
+        tasks.edit(task.id, {"time": dt.time(10)})
+    with pytest.raises(InvalidTaskError, match="day is missing"):
+        tasks.edit(task.id, {"whole_week": False})
+
+    day = tasks.edit(task.id, {"date": TOMORROW, "time": dt.time(12)})
+    assert (day.whole_week, day.date, day.time) == (False, TOMORROW, dt.time(12))
+
+
+def test_content_of_an_overdue_task_can_be_edited_without_moving_it() -> None:
+    tasks = with_stored(OVERDUE)
+
+    edited = tasks.edit(OVERDUE.id, {"title": "Médico", "date": YESTERDAY})
+
+    assert (edited.title, edited.date) == ("Médico", YESTERDAY)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({}, InvalidTaskReason.NO_CHANGES),
+        ({"title": " "}, InvalidTaskReason.INVALID_TITLE),
+        ({"duration_minutes": 0}, InvalidTaskReason.INVALID_DURATION),
+        ({"date": YESTERDAY}, InvalidTaskReason.PAST_DATE),
+        ({"date": LAST_WEEK, "whole_week": True}, InvalidTaskReason.PAST_DATE),
+    ],
+)
+def test_invalid_edit_is_rejected_and_changes_nothing(
+    changes: TaskChanges, reason: InvalidTaskReason
+) -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY)
+
+    with pytest.raises(InvalidTaskError) as error:
+        tasks.edit(task.id, changes)
+
+    assert error.value.reason is reason
+    assert tasks.find(task.id) == task
+
+
+def test_only_an_edit_with_a_later_day_counts_as_postponed() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Gestión", TODAY)
+
+    assert tasks.edit(task.id, {"title": "Banco"}).times_postponed == 0
+    assert tasks.edit(task.id, {"date": TOMORROW}).times_postponed == 1
+    assert tasks.edit(task.id, {"date": TODAY}).times_postponed == 1

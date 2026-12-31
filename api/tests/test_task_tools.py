@@ -21,6 +21,9 @@ DENTIST = {
     "whole_week": False,
 }
 STRICT_KEYWORDS = {
+    "$defs",
+    "$ref",
+    "items",
     "additionalProperties",
     "anyOf",
     "description",
@@ -109,6 +112,8 @@ def test_task_is_found_moved_and_completed(tools: TaskTools) -> None:
         ("create_task", "Dentista", "arguments: "),
         ("complete_task", {"task_id": "unknown"}, "no task with that id"),
         ("delete_task", {"task_id": "unknown"}, "no task with that id"),
+        ("skip_task", {"task_id": "unknown"}, "no task with that id"),
+        ("view_overdue", {"start": "2030-01-01"}, "start: "),
         ("invented", {"task_id": "1"}, "does not exist"),
     ],
 )
@@ -123,29 +128,76 @@ def test_error_explains_the_reason_and_changes_nothing(
     assert agenda(tools) == []
 
 
+def test_overdue_task_is_found_and_skipped() -> None:
+    repository = MemoryTasks()
+    repository.save(Task("t1", "Gimnasio", dt.date(2030, 1, 14)))
+    repository.save(Task("t2", "Dentista", NOW.date()))
+    tools = TaskTools(Tasks(repository, now=lambda: NOW))
+
+    overdue = run(tools, "view_overdue", {})
+    [task] = json.loads(overdue.content)["tasks"]
+    skipped = run(tools, "skip_task", {"task_id": "t1"})
+
+    assert (task["id"], task["status"], overdue.data_changed) == (
+        "t1",
+        "pending",
+        False,
+    )
+    assert json.loads(skipped.content) == task | {"status": "skipped"}
+    assert skipped.data_changed
+    assert json.loads(run(tools, "view_overdue", {}).content) == {"tasks": []}
+    days = {"start": "2030-01-14", "end": "2030-01-14"}
+    agenda_of_monday = json.loads(run(tools, "view_agenda", days).content)
+    assert agenda_of_monday["tasks"] == [task | {"status": "skipped"}]
+
+
+def test_done_task_is_not_skipped(tools: TaskTools) -> None:
+    run(tools, "create_task", DENTIST)
+    [task] = agenda(tools)
+    run(tools, "complete_task", {"task_id": task["id"]})
+
+    result = run(tools, "skip_task", {"task_id": task["id"]})
+
+    assert result.is_error
+    assert not result.data_changed
+    assert "already done" in result.content
+    assert agenda(tools) == [task | {"status": "done"}]
+
+
+def objects(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the schema of the arguments and those of the objects inside them."""
+    return [schema, *schema.get("$defs", {}).values()]
+
+
 def test_every_tool_is_described(tools: TaskTools) -> None:
     assert [tool.name for tool in tools.definitions] == [
         "create_task",
         "view_agenda",
+        "view_overdue",
         "move_task",
         "complete_task",
+        "skip_task",
         "delete_task",
+        "plan_day",
+        "save_plan",
     ]
     for tool in tools.definitions:
         assert tool.description
-        for field in tool.input_schema["properties"].values():
-            assert field["description"]
+        for part in objects(tool.input_schema):
+            for field in part["properties"].values():
+                assert field["description"]
 
 
 def test_schemas_follow_the_rules_of_strict_mode(tools: TaskTools) -> None:
     for tool in tools.definitions:
-        schema = tool.input_schema
-        assert schema["additionalProperties"] is False
-        assert set(schema["required"]) == set(schema["properties"])
-        nodes = [schema, *schema["properties"].values()]
-        nodes += [option for node in nodes for option in node.get("anyOf", [])]
-        for node in nodes:
-            assert set(node) <= STRICT_KEYWORDS
+        for schema in objects(tool.input_schema):
+            assert schema["additionalProperties"] is False
+            assert set(schema["required"]) == set(schema["properties"])
+            nodes = [schema, *schema["properties"].values()]
+            nodes += [option for node in nodes for option in node.get("anyOf", [])]
+            nodes += [node["items"] for node in nodes if "items" in node]
+            for node in nodes:
+                assert set(node) <= STRICT_KEYWORDS
 
 
 def test_task_without_a_day_is_for_this_week(tools: TaskTools) -> None:
@@ -237,3 +289,148 @@ def test_waiting_tasks_are_described_unless_they_no_longer_exist() -> None:
     result = session.run(delete(task))
     assert result.is_error
     assert "no task with that id" in result.content
+
+
+WEDNESDAY = dt.date(2030, 1, 16)
+GYM = Task("gym", "Gimnasio", WEDNESDAY)
+MILK = Task("milk", "Leche", WEDNESDAY, duration_minutes=15, whole_week=True)
+SAVE = ToolCall("save", "save_plan", {})
+
+
+def plan_at(*times: str, task: str = "gym") -> ToolCall:
+    placed = [{"task_id": task, "time": time, "duration_minutes": 60} for time in times]
+    arguments = {"date": "2030-01-16", "start": None, "end": None, "tasks": placed}
+    return ToolCall("plan", "plan_day", arguments)
+
+
+@pytest.fixture
+def repository() -> MemoryTasks:
+    repository = MemoryTasks()
+    repository.save_all(
+        [Task("dentist", "Dentista", WEDNESDAY, dt.time(10)), GYM, MILK]
+    )
+    return repository
+
+
+@pytest.fixture
+def planning_tools(repository: MemoryTasks) -> TaskTools:
+    return TaskTools(Tasks(repository, now=lambda: NOW))
+
+
+def test_plan_is_proposed_with_what_was_left_out_and_not_saved(
+    planning_tools: TaskTools, repository: MemoryTasks
+) -> None:
+    session = planning_tools.start()
+
+    result = session.run(plan_at("18:00"))
+
+    content = json.loads(result.content)
+    assert (result.is_error, result.data_changed) == (False, False)
+    assert content["proposed_but_not_saved"] == {
+        "date": "2030-01-16",
+        "weekday": "Wednesday",
+        "start": "09:00",
+        "end": "21:00",
+        "schedule": [
+            {
+                "task_id": "dentist",
+                "title": "Dentista",
+                "time": "10:00",
+                "duration_minutes": None,
+                "already_had_this_time": True,
+                "duration_is_proposed": False,
+            },
+            {
+                "task_id": "gym",
+                "title": "Gimnasio",
+                "time": "18:00",
+                "duration_minutes": 60,
+                "already_had_this_time": False,
+                "duration_is_proposed": True,
+            },
+        ],
+    }
+    assert [task["title"] for task in content["left_out"]] == ["Leche"]
+    assert session.proposed_plan is not None
+    assert repository.get("gym") == GYM
+
+
+@pytest.mark.parametrize(
+    ("call", "reason"),
+    [
+        (plan_at("10:30"), "overlaps"),
+        (plan_at(), "no tasks"),
+        (plan_at("25:00"), "tasks.0.time: "),
+        (plan_at("12:00", task="unknown"), "no task with the id"),
+    ],
+)
+def test_invalid_plan_is_not_proposed(
+    planning_tools: TaskTools, call: ToolCall, reason: str
+) -> None:
+    session = planning_tools.start()
+
+    result = session.run(call)
+
+    assert result.is_error
+    assert reason in result.content
+    assert session.proposed_plan is None
+
+
+def test_last_valid_plan_is_the_proposed_one(planning_tools: TaskTools) -> None:
+    session = planning_tools.start()
+
+    for time in ("10:30", "12:00", "18:00"):
+        session.run(plan_at(time))
+
+    assert session.proposed_plan is not None
+    assert [entry.time.hour for entry in session.proposed_plan.proposed] == [18]
+
+
+def test_only_the_plan_of_the_previous_reply_is_saved(
+    planning_tools: TaskTools, repository: MemoryTasks
+) -> None:
+    proposing = planning_tools.start()
+    proposing.run(plan_at("18:00"))
+    same_message = proposing.run(SAVE)
+    without_plan = planning_tools.start().run(SAVE)
+
+    assert (same_message.is_error, without_plan.is_error) == (True, True)
+    assert "has not seen the new plan" in same_message.content
+    assert "did not propose any plan" in without_plan.content
+    assert repository.get("gym") == GYM
+
+    confirming = planning_tools.start(pending_plan=proposing.proposed_plan)
+    saved = confirming.run(SAVE)
+
+    assert (saved.is_error, saved.data_changed) == (False, True)
+    assert [task["time"] for task in json.loads(saved.content)["saved"]] == ["18:00"]
+    assert repository.get("gym") == Task(
+        "gym", "Gimnasio", WEDNESDAY, dt.time(18), duration_minutes=60
+    )
+    assert confirming.run(SAVE).is_error
+
+
+@pytest.mark.parametrize("time", ["19:00", "10:30"])
+def test_previous_plan_is_not_saved_after_trying_another_one(
+    planning_tools: TaskTools, repository: MemoryTasks, time: str
+) -> None:
+    first = planning_tools.start()
+    first.run(plan_at("18:00"))
+    second = planning_tools.start(pending_plan=first.proposed_plan)
+    second.run(plan_at(time))
+
+    assert second.run(SAVE).is_error
+    assert repository.get("gym") == GYM
+
+
+def test_pending_plan_is_described(planning_tools: TaskTools) -> None:
+    first = planning_tools.start()
+    first.run(plan_at("18:00"))
+
+    described = planning_tools.start(
+        pending_plan=first.proposed_plan
+    ).describe_confirmable()
+
+    assert "not saved" in described
+    assert "Gimnasio" in described
+    assert "18:00" in described

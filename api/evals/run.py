@@ -5,6 +5,7 @@ Usage, from the root of the repository:
 """
 
 import argparse
+import datetime as dt
 import io
 import sys
 from collections.abc import Callable, Sequence
@@ -27,6 +28,7 @@ from application.model import (
 from application.task_tools import TaskTools
 from application.tasks import Tasks
 from config import Settings
+from domain.day_plan import DayPlan
 from domain.task import Task
 from evals.cases import CASES, NOW, PREVIOUS, Case, Expected
 
@@ -86,21 +88,27 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
         history.add(
             StoredMessage("user", question, PREVIOUS),
             StoredMessage(
-                "assistant", answer, PREVIOUS, deletion_requests=case.deletion_requests
+                "assistant",
+                answer,
+                PREVIOUS,
+                deletion_requests=case.deletion_requests,
+                plan=case.previous_plan,
             ),
         )
     tools = TaskTools(Tasks(repository, lambda: NOW))
     chat = Chat(recorder, tools, history, lambda: NOW)
 
     problems = []
+    reply, plan = "", None
     try:
-        reply = chat.reply(case.message).text
+        answered = chat.reply(case.message)
+        reply, plan = answered.text, answered.plan
     except ReplyError as error:
-        reply = ""
         problems.append(f"no reply: {type(error).__name__}")
 
     used = tuple(call.name for r in recorder.replies for call in r.tool_calls)
     problems += compare(case.expected, repository.all())
+    problems += compare_plan(case.planned, plan)
     if case.tool and case.tool not in used:
         problems.append(f"{case.tool} was not used")
     if case.asks is not None and case.asks != ("?" in reply):
@@ -129,6 +137,23 @@ def compare(expected: Sequence[Expected], found: Sequence[Task]) -> list[str]:
         else:
             problems.append(f"missing: {wanted}")
     return problems + [f"unexpected: {task}" for task in left]
+
+
+def compare_plan(
+    planned: Sequence[tuple[str, dt.time]], plan: DayPlan | None
+) -> list[str]:
+    """Explain what is missing in the proposed plan, or that there should be none."""
+    if not planned:
+        return [f"unexpected plan: {plan}"] if plan else []
+    proposed = plan.proposed if plan else ()
+    return [
+        f"not planned from {earliest:%H:%M}: {word}"
+        for word, earliest in planned
+        if not any(
+            word in entry.title.casefold() and entry.time >= earliest
+            for entry in proposed
+        )
+    ]
 
 
 def _matches(wanted: Expected, task: Task) -> bool:

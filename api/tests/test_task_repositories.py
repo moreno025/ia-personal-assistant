@@ -10,6 +10,7 @@ from postgrest import SyncPostgrestClient
 
 from adapters.outbound.memory_tasks import MemoryTasks
 from adapters.outbound.supabase_tasks import SupabaseTasks
+from application.storage import StorageUnavailableError
 from application.tasks import TaskRepository
 from domain.task import Task, TaskStatus
 
@@ -76,6 +77,18 @@ def test_saving_the_same_id_replaces_the_task(tasks: TaskRepository) -> None:
     assert tasks.between(MONDAY.date, MONDAY.date) == []
 
 
+def test_several_tasks_are_saved_together(tasks: TaskRepository) -> None:
+    planned = [
+        replace(MONDAY, time=dt.time(10), duration_minutes=30),
+        replace(WEEK, date=TUESDAY.date, whole_week=False, time=dt.time(12)),
+    ]
+
+    tasks.save_all(planned)
+
+    assert [tasks.get(task.id) for task in planned] == planned
+    assert tasks.get(TUESDAY.id) == TUESDAY
+
+
 def test_deletes_only_that_task(tasks: TaskRepository) -> None:
     tasks.delete(TUESDAY.id)
 
@@ -102,6 +115,26 @@ def test_task_of_a_week_is_found_from_any_of_its_days(tasks: TaskRepository) -> 
     assert tasks.between(dt.date(2030, 1, 21), dt.date(2030, 1, 25)) == []
 
 
+def test_pending_before_a_day_has_only_what_is_overdue(tasks: TaskRepository) -> None:
+    last_week = Task(
+        id=task_id(5), title="Antigua", date=dt.date(2030, 1, 7), whole_week=True
+    )
+    tasks.save(WEEK)
+    tasks.save(last_week)
+    tasks.save(replace(MONDAY, id=task_id(6), status=TaskStatus.DONE))
+    tasks.save(replace(MONDAY, id=task_id(7), status=TaskStatus.SKIPPED))
+
+    def found(day: int) -> set[str]:
+        return {task.id for task in tasks.pending_before(dt.date(2030, 1, day))}
+
+    assert found(13) == set()
+    assert found(14) == {last_week.id}
+    assert found(16) == {last_week.id, MONDAY.id, TUESDAY.id}
+    everything = {last_week.id, MONDAY.id, TUESDAY.id, WEDNESDAY.id}
+    assert found(20) == everything
+    assert found(21) == everything | {WEEK.id}
+
+
 @pytest.mark.database
 def test_tasks_of_another_user_cannot_be_read_changed_or_deleted(
     supabase: SyncPostgrestClient, new_user: Callable[[], UUID]
@@ -112,7 +145,23 @@ def test_tasks_of_another_user_cannot_be_read_changed_or_deleted(
 
     assert other.get(MONDAY.id) is None
     assert other.between(MONDAY.date, MONDAY.date) == []
+    assert other.pending_before(WEDNESDAY.date) == []
     other.save(replace(MONDAY, title="Changed"))
     assert owner.get(MONDAY.id) == MONDAY
     other.delete(MONDAY.id)
     assert owner.get(MONDAY.id) == MONDAY
+
+
+@pytest.mark.database
+def test_failure_of_one_task_leaves_all_of_them_unchanged(
+    supabase: SyncPostgrestClient, new_user: Callable[[], UUID]
+) -> None:
+    tasks = SupabaseTasks(supabase, new_user())
+    tasks.save_all([MONDAY, TUESDAY])
+    rejected_by_the_table = replace(TUESDAY, times_postponed=-1)
+
+    with pytest.raises(StorageUnavailableError):
+        tasks.save_all([replace(MONDAY, title="Changed"), rejected_by_the_table])
+
+    assert tasks.get(MONDAY.id) == MONDAY
+    assert tasks.get(TUESDAY.id) == TUESDAY

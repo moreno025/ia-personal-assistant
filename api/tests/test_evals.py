@@ -15,6 +15,7 @@ from application.model import (
     ToolDefinition,
     UserMessage,
 )
+from domain.day_plan import DayPlan, PlanEntry
 from domain.task import Task
 from evals import run
 from evals.cases import CASES, WEDNESDAY, Case, Expected
@@ -115,6 +116,22 @@ def test_deletion_only_works_when_it_was_asked_before() -> None:
     assert run.run_case(asked, DeletingModel()).problems == ()
 
 
+def test_plan_must_have_its_tasks_and_must_not_be_unexpected() -> None:
+    plan = DayPlan(
+        WEDNESDAY,
+        dt.time(9),
+        dt.time(21),
+        (PlanEntry("t1", "Ir al gimnasio", dt.time(17), 60),),
+    )
+
+    assert run.compare_plan((), None) == []
+    assert run.compare_plan([("gimnasio", dt.time(17))], plan) == []
+    assert run.compare_plan([("gimnasio", dt.time(17, 1))], plan)
+    assert run.compare_plan([("leche", dt.time(9))], plan)
+    assert run.compare_plan([("leche", dt.time(9))], None)
+    assert run.compare_plan((), plan)
+
+
 def test_provider_error_and_unused_tool_fail() -> None:
     agenda = Case("case", "¿Qué tengo?", (), tool="view_agenda")
 
@@ -151,6 +168,6 @@ def test_a_single_case_can_be_repeated(capsys: pytest.CaptureFixture[str]) -> No
     assert "0 passed, 3 failed" in capsys.readouterr().out
 
 
-def test_there_are_between_10_and_15_cases_with_different_names() -> None:
-    assert 10 <= len(CASES) <= 15
+def test_there_are_between_10_and_20_cases_with_different_names() -> None:
+    assert 10 <= len(CASES) <= 20
     assert len({case.name for case in CASES}) == len(CASES)

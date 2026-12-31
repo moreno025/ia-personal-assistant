@@ -1,10 +1,11 @@
 """Test the rules that every task follows."""
 
 import datetime as dt
+from typing import Any
 
 import pytest
 
-from domain.task import InvalidTaskError, Task, TaskStatus
+from domain.task import InvalidTaskError, InvalidTaskReason, Task, TaskStatus
 
 DAY = dt.date(2030, 1, 15)
 
@@ -55,3 +56,49 @@ def test_task_for_a_day_ends_that_day() -> None:
 def test_week_with_a_time_is_rejected() -> None:
     with pytest.raises(InvalidTaskError, match="day is missing"):
         Task(id="1", title="Compra", date=DAY, time=dt.time(10), whole_week=True)
+
+
+@pytest.mark.parametrize(
+    ("whole_week", "today", "overdue"),
+    [
+        (False, DAY, False),
+        (False, dt.date(2030, 1, 16), True),
+        (True, dt.date(2030, 1, 20), False),
+        (True, dt.date(2030, 1, 21), True),
+    ],
+)
+def test_pending_task_is_overdue_the_day_after_its_last_one(
+    whole_week: bool, today: dt.date, overdue: bool
+) -> None:
+    task = Task(id="1", title="Compra", date=DAY, whole_week=whole_week)
+
+    assert task.is_overdue(today) is overdue
+
+
+@pytest.mark.parametrize("status", [TaskStatus.DONE, TaskStatus.SKIPPED])
+def test_task_that_is_not_pending_is_never_overdue(status: TaskStatus) -> None:
+    task = Task(id="1", title="Compra", date=DAY, status=status)
+
+    assert not task.is_overdue(dt.date(2030, 2, 1))
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        ({"title": ""}, InvalidTaskReason.INVALID_TITLE),
+        ({"duration_minutes": 0}, InvalidTaskReason.INVALID_DURATION),
+        (
+            {"time": dt.time(10), "whole_week": True},
+            InvalidTaskReason.MISSING_DAY,
+        ),
+    ],
+)
+def test_rejection_has_its_reason(
+    content: dict[str, Any], reason: InvalidTaskReason
+) -> None:
+    valid: dict[str, Any] = {"id": "1", "title": "Compra", "date": DAY}
+
+    with pytest.raises(InvalidTaskError) as error:
+        Task(**valid | content)
+
+    assert error.value.reason is reason

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(26);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'ana@example.com'),
@@ -76,6 +76,10 @@ select throws_ok(
   $$insert into public.tasks (id, user_id, title, date, status) values
     (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'x', '2030-01-14', 'other')$$,
   '23514', null, 'rejects an unknown status');
+select lives_ok(
+  $$insert into public.tasks (id, user_id, title, date, status) values
+    (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'x', '2030-01-14', 'skipped')$$,
+  'accepts a skipped task');
 select throws_ok(
   $$insert into public.tasks (id, user_id, title, date, time, whole_week) values
     (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'x', '2030-01-14', '10:00', true)$$,
@@ -92,6 +96,18 @@ select throws_ok(
   $$insert into public.messages (user_id, role, content) values
     ('00000000-0000-4000-8000-00000000000a', 'system', 'x')$$,
   '23514', null, 'rejects an unknown role');
+select lives_ok(
+  $$insert into public.messages (user_id, role, content, plan) values
+    ('00000000-0000-4000-8000-00000000000a', 'assistant', 'x', '{}')$$,
+  'accepts a reply with a plan');
+select throws_ok(
+  $$insert into public.messages (user_id, role, content, plan) values
+    ('00000000-0000-4000-8000-00000000000a', 'user', 'x', '{}')$$,
+  '23514', null, 'rejects a plan in a message of the user');
+select throws_ok(
+  $$insert into public.messages (user_id, role, content, plan) values
+    ('00000000-0000-4000-8000-00000000000a', 'assistant', 'x', '[]')$$,
+  '23514', null, 'rejects a plan that is not an object');
 select throws_ok(
   $$insert into public.tasks (id, user_id, title, date) values
     (gen_random_uuid(), gen_random_uuid(), 'x', '2030-01-14')$$,

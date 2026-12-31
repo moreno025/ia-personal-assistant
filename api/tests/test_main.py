@@ -230,6 +230,67 @@ def test_log_has_nothing_private_when_using_supabase(
         assert private not in caplog.text
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_log_has_nothing_private_when_changing_tasks(
+    works: bool,
+    log_levels: None,
+    session: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    task_id = "10000000-0000-4000-8000-000000000001"
+    row = {
+        "id": task_id,
+        "title": "tarea privada",
+        "date": "2030-01-15",
+        "time": None,
+        "duration_minutes": None,
+        "whole_week": False,
+        "status": "pending",
+        "times_postponed": 0,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=[row], request=request)
+        if works:
+            return httpx.Response(200, json=[], request=request)
+        body = {"code": "23514", "message": f"tarea privada {task_id}"}
+        return httpx.Response(400, json=body, request=request)
+
+    create = supabase_client.create_supabase_client
+    monkeypatch.setattr(
+        supabase_client,
+        "create_supabase_client",
+        lambda url, secret_key: create(url, secret_key, httpx.MockTransport(handler)),
+    )
+    # The test client also logs the addresses that it requests.
+    caplog.set_level(logging.WARNING, "httpx2")
+    caplog.set_level(logging.INFO)
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
+    path = f"/tasks/{task_id}"
+    new = {"title": "otra privada", "date": "2099-01-15"}
+
+    statuses = [
+        client.get("/agenda").status_code,
+        client.post("/tasks", json=new).status_code,
+        client.patch(path, json={"title": "otra privada"}).status_code,
+        client.patch(path, json={"status": "done"}).status_code,
+        client.patch(path, json={"title": " "}).status_code,
+        client.delete(path).status_code,
+    ]
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", "DELETE", path, "1.1", 204
+    )
+
+    assert statuses == (
+        [200, 201, 200, 200, 422, 204] if works else [200, 503, 503, 503, 422, 503]
+    )
+    assert "DELETE /tasks/{id} HTTP/1.1" in caplog.text
+    for private in ("privada", task_id, USER_ID):
+        assert private not in caplog.text
+
+
 def test_rejected_token_does_not_reach_the_log(
     log_levels: None, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -19,6 +19,21 @@ logging.basicConfig(level=logging.INFO)
 # It logs the address of every request, with the user and the dates as filters.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
+
+def hide_task_id(record: logging.LogRecord) -> bool:
+    """Remove the identifier of a task from the address that uvicorn logs."""
+    if isinstance(record.args, tuple):
+        record.args = tuple(
+            "/tasks/{id}"
+            if isinstance(value, str) and value.startswith("/tasks/")
+            else value
+            for value in record.args
+        )
+    return True
+
+
+logging.getLogger("uvicorn.access").addFilter(hide_task_id)
+
 settings = Settings()
 
 
@@ -35,10 +50,11 @@ supabase = create_supabase_client(
     url=settings.supabase_url,
     secret_key=settings.supabase_secret_key.get_secret_value(),
 )
-tools = TaskTools(Tasks(SupabaseTasks(supabase, settings.user_id), now))
+tasks = Tasks(SupabaseTasks(supabase, settings.user_id), now)
 history = SupabaseHistory(supabase, settings.user_id)
 app = create_app(
     docs_enabled=settings.app_env == "development",
-    chat=Chat(model, tools, history, now),
+    chat=Chat(model, TaskTools(tasks), history, now),
     access=Access(SupabaseSessions(settings.supabase_url), settings.user_id),
+    tasks=tasks,
 )

@@ -13,10 +13,28 @@ class TaskStatus(StrEnum):
 
     PENDING = "pending"
     DONE = "done"
+    SKIPPED = "skipped"
+
+
+class InvalidTaskReason(StrEnum):
+    """Rule of the tasks that is not met."""
+
+    INVALID_TITLE = "invalid_title"
+    INVALID_DURATION = "invalid_duration"
+    MISSING_DAY = "missing_day"
+    PAST_DATE = "past_date"
+    DUPLICATE = "duplicate"
+    NOT_PENDING = "not_pending"
+    NO_CHANGES = "no_changes"
+    INVALID_RANGE = "invalid_range"
 
 
 class InvalidTaskError(Exception):
-    """A rule of the tasks is not met. The message explains which one."""
+    """A rule of the tasks is not met. The message explains which one to the model."""
+
+    def __init__(self, reason: InvalidTaskReason, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -42,20 +60,29 @@ class Task:
             monday = self.date - dt.timedelta(days=self.date.weekday())
             object.__setattr__(self, "date", monday)
             if self.time is not None:
-                raise InvalidTaskError("The day is missing: a time needs a day")
+                raise InvalidTaskError(
+                    InvalidTaskReason.MISSING_DAY,
+                    "The day is missing: a time needs a day",
+                )
         if not 1 <= len(self.title) <= MAX_TITLE_LENGTH:
             raise InvalidTaskError(
-                f"The title must have between 1 and {MAX_TITLE_LENGTH} characters"
+                InvalidTaskReason.INVALID_TITLE,
+                f"The title must have between 1 and {MAX_TITLE_LENGTH} characters",
             )
         if (
             self.duration_minutes is not None
             and not 1 <= self.duration_minutes <= MAX_DURATION_MINUTES
         ):
             raise InvalidTaskError(
-                f"The duration must be between 1 and {MAX_DURATION_MINUTES} minutes"
+                InvalidTaskReason.INVALID_DURATION,
+                f"The duration must be between 1 and {MAX_DURATION_MINUTES} minutes",
             )
 
     @property
     def last_day(self) -> dt.date:
         """Return the last day on which the task can be done."""
         return self.date + dt.timedelta(days=6) if self.whole_week else self.date
+
+    def is_overdue(self, today: dt.date) -> bool:
+        """Tell whether the task is still pending and its last day has passed."""
+        return self.status is TaskStatus.PENDING and self.last_day < today

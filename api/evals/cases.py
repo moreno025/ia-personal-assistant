@@ -4,6 +4,7 @@ import datetime as dt
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
+from domain.day_plan import DayPlan, PlanEntry
 from domain.task import Task, TaskStatus
 
 NOW = dt.datetime(2027, 3, 9, 11, 30, tzinfo=ZoneInfo("Europe/Madrid"))
@@ -33,7 +34,9 @@ class Case:
 
     `asks` tells whether the reply must have a question. None if it does not matter.
     `previous` is the message before and its reply, sent two minutes earlier, and
-    `deletion_requests` the ids that this reply asked to delete.
+    `deletion_requests` the ids that this reply asked to delete, or `previous_plan`
+    the plan that it proposed. `planned` has a word of each task that the reply must
+    include in a plan, and the earliest time that it can have.
     """
 
     name: str
@@ -44,6 +47,8 @@ class Case:
     asks: bool | None = None
     previous: tuple[str, str] | None = None
     deletion_requests: tuple[str, ...] = ()
+    previous_plan: DayPlan | None = None
+    planned: tuple[tuple[str, dt.time], ...] = ()
 
 
 DENTIST = Task("t1", "Dentista", WEDNESDAY, dt.time(10))
@@ -55,6 +60,22 @@ ASKED_TO_DELETE = (
 MILK = Task("t2", "Comprar leche", MONDAY, whole_week=True)
 MILK_KEPT = Expected("leche", MONDAY, whole_week=True)
 DENTIST_KEPT = Expected("dentista", WEDNESDAY, dt.time(10))
+GYM = Task("t3", "Gimnasio", WEDNESDAY, duration_minutes=60)
+GYM_KEPT = Expected("gimnasio", WEDNESDAY, duration_minutes=60)
+PLAN = DayPlan(
+    WEDNESDAY,
+    dt.time(9),
+    dt.time(21),
+    (
+        PlanEntry("t1", "Dentista", dt.time(10), None, fixed=True),
+        PlanEntry("t2", "Comprar leche", dt.time(12), 30, duration_proposed=True),
+        PlanEntry("t3", "Gimnasio", dt.time(17), 60),
+    ),
+)
+PROPOSED_A_PLAN = (
+    "Organízame el día de mañana",
+    "Te propongo este plan para mañana miércoles 10 de marzo. ¿Lo guardo?",
+)
 
 CASES = (
     Case("with_time", "Mañana tengo dentista a las 10", (DENTIST_KEPT,)),
@@ -154,5 +175,39 @@ CASES = (
             Expected("paseo", WEDNESDAY, dt.time(20)),
         ),
         existing=(Task("t1", "Paseo", WEDNESDAY, dt.time(9)),),
+    ),
+    Case(
+        "skip_overdue",
+        "Lo del gimnasio de ayer al final no lo voy a hacer",
+        (Expected("gimnasio", MONDAY, status=TaskStatus.SKIPPED), DENTIST_KEPT),
+        existing=(Task("t3", "Gimnasio", MONDAY), DENTIST),
+    ),
+    Case(
+        "plan_with_an_appointment",
+        "Organízame el día de mañana",
+        (DENTIST_KEPT, MILK_KEPT, GYM_KEPT),
+        existing=(DENTIST, MILK, GYM),
+        planned=(("leche", dt.time(9)), ("gimnasio", dt.time(9))),
+    ),
+    Case(
+        "plan_confirmed",
+        "Sí, guarda el plan",
+        (
+            DENTIST_KEPT,
+            Expected("leche", WEDNESDAY, dt.time(12), 30),
+            Expected("gimnasio", WEDNESDAY, dt.time(17), 60),
+        ),
+        existing=(DENTIST, MILK, GYM),
+        previous=PROPOSED_A_PLAN,
+        previous_plan=PLAN,
+    ),
+    Case(
+        "plan_changed",
+        "El gimnasio más tarde",
+        (DENTIST_KEPT, MILK_KEPT, GYM_KEPT),
+        existing=(DENTIST, MILK, GYM),
+        previous=PROPOSED_A_PLAN,
+        previous_plan=PLAN,
+        planned=(("leche", dt.time(9)), ("gimnasio", dt.time(17, 1))),
     ),
 )
