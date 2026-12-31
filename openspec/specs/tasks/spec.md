@@ -6,7 +6,7 @@ Defines what a task is and the rules to create, view, move and complete tasks, w
 ## Requirements
 
 ### Requirement: Task content
-A task SHALL have a title of 1 to 200 characters without spaces around it, a status that is pending or done, and either a day or a whole week. It MAY have a duration of 1 to 1440 minutes and, only if it has a day, a start time with hours and minutes. A new task is pending.
+A task SHALL have a title of 1 to 200 characters without spaces around it, a status that is pending, done or skipped, and either a day or a whole week. It MAY have a duration of 1 to 1440 minutes and, only if it has a day, a start time with hours and minutes. A new task is pending.
 
 #### Scenario: Task with time
 - **WHEN** a task is created with the title "Dentista", a day and the time 10:00
@@ -68,7 +68,7 @@ The system MUST reject creating a task on a day before today or for a week that 
 - **THEN** it is saved
 
 ### Requirement: View the agenda
-The system SHALL return the pending and done tasks between two dates, both included, ordered by date and then by time, with the tasks without time first in each day. The tasks of the weeks that those dates touch SHALL come at the end. The range MUST NOT be longer than 31 days or end before it starts.
+The system SHALL return the pending, done and skipped tasks between two dates, both included, ordered by date and then by time, with the tasks without time first in each day. The tasks of the weeks that those dates touch SHALL come at the end. The range MUST NOT be longer than 31 days or end before it starts.
 
 #### Scenario: Tasks in the range
 - **WHEN** the agenda of a day is requested and it has a task at 12:00, another at 9:00 and another without time
@@ -87,7 +87,7 @@ The system SHALL return the pending and done tasks between two dates, both inclu
 - **THEN** it is rejected with the reason
 
 ### Requirement: Move a task
-The system SHALL change the day, the time or both of a pending task, and keep whatever is not given. It SHALL also move a task to a week, which removes its time. It MUST reject a move without anything new, of a task that is done, or of a task that does not exist.
+The system SHALL change the day, the time or both of a pending task, and keep whatever is not given. It SHALL also move a task to a week, which removes its time. It MUST reject a move without anything new, of a task that is done or skipped, or of a task that does not exist.
 
 #### Scenario: Only the date
 - **WHEN** a task at 10:00 is moved to another date without giving a time
@@ -103,6 +103,10 @@ The system SHALL change the day, the time or both of a pending task, and keep wh
 
 #### Scenario: Task already done
 - **WHEN** a task that is done is moved
+- **THEN** it is rejected with the reason and does not change
+
+#### Scenario: Skipped task
+- **WHEN** a task that is skipped is moved
 - **THEN** it is rejected with the reason and does not change
 
 #### Scenario: Unknown task
@@ -145,3 +149,100 @@ Each task SHALL count how many times it has been postponed, starting at zero. A 
 #### Scenario: From the week to one of its days
 - **WHEN** a task for a week is moved to a day of that week
 - **THEN** its count does not change
+
+### Requirement: Overdue tasks
+A pending task SHALL be overdue when its day, or the last day of its week, is before today. The system SHALL return all of them, from the oldest to the newest, without a limit of days.
+
+#### Scenario: Yesterday
+- **WHEN** a pending task was for yesterday
+- **THEN** it is overdue
+
+#### Scenario: Earlier today
+- **WHEN** it is 18:00 and a pending task was for today at 10:00
+- **THEN** it is not overdue
+
+#### Scenario: Current week
+- **WHEN** it is Sunday and a pending task is for this week
+- **THEN** it is not overdue until Monday
+
+#### Scenario: Done or skipped
+- **WHEN** a task of yesterday is done or skipped
+- **THEN** it is not overdue
+
+### Requirement: Skip a task
+The system SHALL mark a pending task as skipped: it was not done and it is not pending anymore, but it is kept in its day. Skipping it again SHALL leave it skipped without an error. It MUST reject a task that is done or that does not exist.
+
+#### Scenario: Overdue task
+- **WHEN** an overdue task is skipped
+- **THEN** it is not overdue anymore and the agenda of its day shows it as skipped
+
+#### Scenario: Task already done
+- **WHEN** a task that is done is skipped
+- **THEN** it is rejected with the reason and stays done
+
+### Requirement: Set back to pending
+The system SHALL set a done or skipped task back to pending, with its day, time and duration, even if its day has passed. A pending task SHALL stay as it is, without an error.
+
+#### Scenario: Done by mistake
+- **WHEN** a task that is done is set back to pending
+- **THEN** it is pending with the same content
+
+#### Scenario: Day in the past
+- **WHEN** a skipped task of last week is set back to pending
+- **THEN** it is overdue
+
+### Requirement: Edit a task
+The system SHALL change the title, day or week, time and duration of a pending task, keep what is not given and remove the time or the duration when asked. The rules of the content apply, the new day MUST NOT be in the past, and a later last day counts as a postponement.
+
+#### Scenario: Removing the time
+- **WHEN** the time of a task at 10:00 is removed
+- **THEN** it stays on its day without a time
+
+#### Scenario: Title of an overdue task
+- **WHEN** only the title of an overdue task changes
+- **THEN** it is saved, because its day does not change
+
+#### Scenario: Done or skipped task
+- **WHEN** a task that is not pending is edited
+- **THEN** it is rejected with the reason and does not change
+
+### Requirement: Read the agenda through the API
+The API SHALL respond to `GET /agenda`, from the authorized user, with today's date in the time zone of the user, the tasks between `start` and `end`, and the overdue tasks. Without dates, both are today. A range that is not valid SHALL receive status 422.
+
+#### Scenario: Without dates
+- **WHEN** the user requests the agenda without dates
+- **THEN** the response has status 200, today's date, the tasks of today and of its week, and the overdue ones
+
+#### Scenario: Another day
+- **WHEN** the user requests the agenda of next Friday
+- **THEN** the response has the tasks of that Friday and of its week
+
+### Requirement: Change tasks through the API
+The API SHALL let the authorized user create a task with `POST /tasks` (201), change its content or its status with `PATCH /tasks/{id}` (200) and delete it with `DELETE /tasks/{id}` (204). The rules are the same as for the assistant.
+
+#### Scenario: Create
+- **WHEN** the user sends a title and a day
+- **THEN** the response has status 201 and the saved task
+
+#### Scenario: Change of status
+- **WHEN** the user sends only the status "done"
+- **THEN** the response has the task as done
+
+#### Scenario: Status and content together
+- **WHEN** a change contains the status and the title
+- **THEN** the response has status 422 and nothing changes
+
+### Requirement: Rejected changes are explained
+When a rule of the tasks rejects a request, the API SHALL respond with status 422 and a code that identifies the reason. An unknown task SHALL receive status 404, and a database that does not respond, 503 without the cause.
+
+#### Scenario: Day in the past
+- **WHEN** the user creates a task for yesterday
+- **THEN** the response has status 422 and a code that says that the day is in the past
+
+#### Scenario: Unknown task
+- **WHEN** the user changes a task that does not exist, or whose identifier is not valid
+- **THEN** the response has status 404
+
+#### Scenario: Database stopped
+- **WHEN** the database is not running
+- **THEN** the response has status 503 with a generic error

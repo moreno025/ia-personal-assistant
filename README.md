@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 1.4 (web chat) is finished. The user signs in and converses with the assistant from the browser, seeing each reply as it is written. The API manages tasks by conversation, stores tasks and messages in a database and only accepts its user. Everything runs locally: it is not deployed yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.5 (day panel and plan of the day) is finished. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. Everything runs locally: it is not deployed yet. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
@@ -73,9 +73,9 @@ uv run --directory api python get_token.py
 
 In the documentation, press "Authorize", paste the token and confirm. It lasts one hour in the local database and 15 minutes in the hosted project; then the API responds 401 and you need another one. A token gives access to your data: do not share it.
 
-To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete and delete tasks; before deleting, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database.
+To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete, skip and delete tasks, and propose a plan for a day; before deleting or saving a plan, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database.
 
-The response has one event per line. `text` is a piece of the reply, `discard` means that the text before it is not part of the reply, and the last line is always `done`, with the whole reply, or `error`. In that case the terminal shows the cause, and `changes_saved` tells whether something may already be saved. This page waits until the end to show them, after the notice "can't parse JSON", which is not an error.
+The response has one event per line. `text` is a piece of the reply, `discard` means that the text before it is not part of the reply, and the last line is always `done`, with the whole reply and the plan that it proposes, if any, or `error`. In that case the terminal shows the cause, and `changes_saved` tells whether something may already be saved. This page waits until the end to show them, after the notice "can't parse JSON", which is not an error.
 
 | Variable | Required | Values |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ Write the publishable key that `npx supabase@3.7.0 status` shows (`sb_publishabl
 npm run dev --prefix web
 ```
 
-Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. On a wide screen, "Hablar" opens the chat; on a narrow one it is always visible. The two round buttons change the theme.
+Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. The two round buttons change the theme.
 
 | Variable | Required | Values |
 | --- | --- | --- |

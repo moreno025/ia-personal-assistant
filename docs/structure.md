@@ -20,6 +20,7 @@ One line per important folder and file. Updated when closing each phase.
 | `api/.env.example` | Every environment variable, without secrets; `api/.env` is the local copy that Git ignores |
 | `api/domain/` | Entities and business rules, in plain Python |
 | `api/domain/task.py` | What a task is and the rules it always follows |
+| `api/domain/day_plan.py` | What the plan of a day is and the rules of its schedule |
 | `api/application/` | Use cases and ports |
 | `api/application/model.py` | Port of the model and the types it shares with the chat and the tools |
 | `api/application/chat.py` | Chat use case: instructions of the assistant, loop of tools and limits |
@@ -27,9 +28,13 @@ One line per important folder and file. Updated when closing each phase.
 | `api/application/history.py` | Port that stores the messages of the conversation |
 | `api/application/storage.py` | Error shared by the ports that store data |
 | `api/application/tasks.py` | Use cases of the tasks and the port that stores them |
-| `api/application/task_tools.py` | Tools of the model: arguments, descriptions and results |
+| `api/application/day_plan.py` | Use cases that propose the plan of a day and save it |
+| `api/application/tool_base.py` | What the tools of the model share |
+| `api/application/task_tools.py` | Tools of the tasks, list of all the tools and the session that runs them |
+| `api/application/plan_tools.py` | Tools that propose the plan of a day and save it |
 | `api/adapters/inbound/` | Whoever calls the application: FastAPI, cron |
-| `api/adapters/inbound/http.py` | Creates the FastAPI application and its endpoints |
+| `api/adapters/inbound/http.py` | Creates the FastAPI application, with the endpoints of the chat |
+| `api/adapters/inbound/http_tasks.py` | Endpoints that read and change the tasks |
 | `api/adapters/outbound/` | What the application calls: Supabase, model, push, voice |
 | `api/adapters/outbound/anthropic_model.py` | Calls the models of Anthropic; the only file that knows its SDK |
 | `api/adapters/outbound/memory_tasks.py` | Keeps the tasks in memory, for the tests and evals |
@@ -45,15 +50,18 @@ One line per important folder and file. Updated when closing each phase.
 | `api/tests/test_*.py` | Tests of each part, with a fake model or a simulated connection |
 | `web/package.json` | Packages and commands of the web app; `package-lock.json` has their exact versions |
 | `web/next.config.ts` | Validates the configuration before starting and adds the security headers |
-| `web/proxy.ts` | Renews the session on every page and chooses between the login and the chat |
+| `web/proxy.ts` | Renews the session on every page and chooses between the login and the home |
 | `web/.env.example` | Variables of the web app, without secrets; `web/.env.local` is the local copy that Git ignores |
-| `web/app/` | Screens and addresses: `page.tsx` is the home with the chat, `layout.tsx` and `globals.css` are shared by all |
+| `web/app/` | Screens and addresses: `page.tsx` is the home with the day and the chat, `layout.tsx` and `globals.css` are shared by all |
 | `web/app/login/` | Login screen and the actions to sign in and sign out |
 | `web/app/api/chat/route.ts` | Sends the message to the API with the token, and returns its stream |
 | `web/app/api/messages/route.ts` | Returns the stored conversation |
-| `web/components/` | Parts of the screens: landscape, koi, conversation, field to write, theme button |
+| `web/app/api/agenda/route.ts` | Returns the tasks of a day and the overdue ones |
+| `web/app/api/tasks/` | Creates, changes and deletes tasks |
+| `web/components/` | Parts of the screens: landscape, day with its tasks and form, conversation, card of a plan, theme button |
 | `web/lib/server/` | Configuration, session and calls to the API; never reaches the browser |
 | `web/lib/chat/` | Reading of the stream, state of the conversation and retries, without React |
+| `web/lib/agenda/` | State of the day, dates, form and requests of the tasks, without React |
 | `web/lib/texts/es.ts` | Every text of the interface, in Spanish |
 | `web/lib/theme.ts` | The two themes and the cookie that remembers the choice |
 | `web/lib/greeting.ts` | Greeting for each time of the day |

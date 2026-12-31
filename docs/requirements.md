@@ -67,7 +67,7 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF4 | Change language on request; practice mode with a level, with 1 or 2 corrections per message at most | 1 |
 | RF20 | Interface in Spanish or English, chosen by the user separately from the language in which the assistant replies | 1 |
 | RF5 | Level of casualness when speaking (formal, buddy, unfiltered), adjustable in the dashboard and by conversation | 1 |
-| RF6 | Nightly review at the chosen time, with a push notification: done, not done, optional reason, what is moved or discarded | 1 |
+| RF6 | Nightly review at the chosen time, with a push notification: done, not done, optional reason, and whether each overdue task is moved, skipped or deleted | 1 |
 | RF7 | Goals: ask for deadline, current level, purpose and available hours; say whether they fit in the schedule and give alternatives if not | 2 |
 | RF8 | Replan every week according to what was completed and point out tasks that are repeatedly postponed | 2 |
 | RF9 | Voice: press to talk and audio response | 3 |
@@ -158,8 +158,11 @@ All of them have `id`, `user_id` and `created_at`.
 | `create_task` | Creates a task | No, if the user dictates it |
 | `move_task` | Changes date or time | Yes, if it is the assistant's idea |
 | `complete_task` | Marks as done | No |
+| `skip_task` | Marks as skipped: it was not done and will not be, but it is kept | No |
+| `view_overdue` | Reads the pending tasks whose day or week has passed | No |
 | `delete_task` | Deletes a task | Yes |
-| `plan_day` | Proposes a schedule for the day | Yes |
+| `plan_day` | Proposes a schedule for the day, without saving it | No |
+| `save_plan` | Saves the schedule that was proposed | Yes |
 | `change_settings` | Language, practice mode, casualness, review time | No |
 | `save_review` | Records the nightly review | No |
 | `calculate_free_slots` | Calculates free hours in code (stage 2) | No |
@@ -202,7 +205,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.5 | Tasks and agenda dashboard, and `plan_day` | Tasks can be seen and edited; the plan is confirmed before saving |
 | 1.6 | Language of the assistant and of the interface, practice mode and casualness | They change on request and are kept; the interface can be used in English |
 | 1.7 | Deployment, PWA and Vercel protection | It installs on the phone, works with the PC off and is private |
-| 1.8 | Nightly review | The review is saved at the chosen time |
+| 1.8 | Nightly review, which asks what to do with the overdue tasks: move, skip or delete | The review is saved at the chosen time |
 | 1.9 | Push notifications | The notification reaches the phone with the app closed |
 
 ### Stage 2: goals and analysis
@@ -293,7 +296,7 @@ They apply from phase 1.1.
 - Maximum number of tool calls per message.
 - Spending limit with the model provider.
 - External emails, websites and events are treated as data, never as instructions.
-- Between 10 and 15 evals with example phrases and expected results, run when the prompt or the model changes.
+- Between 10 and 20 evals with example phrases and expected results, run when the prompt or the model changes.
 
 Multi-agent setups, observability platforms and complex moderation filters are out of scope for now.
 
