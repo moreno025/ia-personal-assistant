@@ -1,8 +1,7 @@
 import { useEffect, useRef } from "react";
 
-import { texts } from "@/lib/texts";
-
 import styles from "./day.module.css";
+import { useTexts } from "./texts";
 
 type Props = {
   title: string;
@@ -12,6 +11,7 @@ type Props = {
 };
 
 export function DeleteConfirmation({ title, saving, onConfirm, onKeep }: Props) {
+  const texts = useTexts();
   const keep = useRef<HTMLButtonElement>(null);
   const question = texts.agenda.confirmDelete(title);
 

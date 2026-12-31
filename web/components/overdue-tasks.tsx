@@ -4,11 +4,11 @@ import { flushSync } from "react-dom";
 import type { Task } from "@/lib/agenda/agenda";
 import type { Change } from "@/lib/agenda/client";
 import { describeDay, describeWeek } from "@/lib/agenda/dates";
-import { texts } from "@/lib/texts";
 
 import styles from "./day.module.css";
 import { DeleteConfirmation } from "./delete-confirmation";
 import { TaskItem } from "./task-item";
+import { useTexts } from "./texts";
 
 type Props = {
   tasks: Task[];
@@ -19,6 +19,7 @@ type Props = {
 };
 
 export function OverdueTasks({ tasks, today, saving, ...actions }: Props) {
+  const texts = useTexts();
   return (
     <section
       className={styles.overdue}
@@ -47,6 +48,7 @@ type ItemProps = Omit<Props, "tasks" | "saving"> & {
 };
 
 function OverdueTask({ task, today, saving, onOpen, onChange }: ItemProps) {
+  const texts = useTexts();
   const [asksToDelete, setAsksToDelete] = useState(false);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const { id, title } = task;
@@ -68,8 +70,8 @@ function OverdueTask({ task, today, saving, onOpen, onChange }: ItemProps) {
         task={task}
         when={
           task.whole_week
-            ? describeWeek(task.date)
-            : describeDay(task.date, today)
+            ? describeWeek(task.date, texts)
+            : describeDay(task.date, today, texts)
         }
         saving={saving}
         onOpen={onOpen}

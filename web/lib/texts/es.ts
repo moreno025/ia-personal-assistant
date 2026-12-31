@@ -1,5 +1,9 @@
+import type { Language } from "@/lib/language";
+
 export const es = {
-  language: "es",
+  language: "es" as Language,
+  /** Format of the dates. */
+  locale: "es",
   appName: "Asistente",
   home: "Inicio",
   sections: "Secciones",
@@ -26,6 +30,42 @@ export const es = {
     },
   },
   signOut: "Cerrar sesión",
+  settings: {
+    title: "Ajustes",
+    close: "Cerrar",
+    app: {
+      title: "Aplicación",
+      scope: "Solo en este navegador.",
+      language: "Idioma de la aplicación",
+    },
+    assistant: {
+      title: "Asistente",
+      scope: "En todos tus dispositivos, desde el próximo mensaje.",
+      loading: "Cargando los ajustes…",
+      loadFailed: "No se han podido cargar los ajustes del asistente.",
+      loadAgain: "Volver a intentarlo",
+      notSaved: "El cambio no se ha guardado. Inténtalo de nuevo.",
+      expired: "La sesión ha terminado. El último cambio no se ha guardado.",
+      signIn: "Iniciar sesión",
+      language: "Idioma de las respuestas",
+      languages: {
+        es: "Español",
+        en: "Inglés",
+        fr: "Francés",
+        it: "Italiano",
+      },
+      practice: "Modo práctica: corrige mis errores",
+      level: "Mi nivel",
+      noLevel: "Elige un nivel",
+      withoutLevel: "No habrá correcciones hasta que elijas un nivel.",
+      casualness: "Tono",
+      tones: {
+        formal: "Formal",
+        buddy: "Colega",
+        unfiltered: "Sin filtros",
+      },
+    },
+  },
   tabs: { chat: "Chat", day: "Hoy" },
   agenda: {
     title: "Tareas del día",

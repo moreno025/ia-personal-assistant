@@ -1,8 +1,12 @@
 import { expect, test } from "vitest";
 
+import { textsFor } from "@/lib/texts";
+
 import type { Task } from "./agenda";
 import { addDays, describeDay, describeWeek, mondayOf, nameOfDay } from "./dates";
 import { changesOf, emptyValues, type FormValues, toTask, valuesOf } from "./form";
+
+const texts = textsFor("es");
 
 const DENTIST: Task = {
   id: "a",
@@ -84,14 +88,14 @@ test("days are calculated without the time zone or the changes of hour", () => {
 
 test("days and weeks are written in Spanish", () => {
   const today = "2026-12-31";
-  expect(nameOfDay("2026-12-31", today)).toBe("Hoy");
-  expect(nameOfDay("2027-01-01", today)).toBe("Mañana");
-  expect(nameOfDay("2026-12-30", today)).toBe("Ayer");
-  expect(nameOfDay("2027-01-02", today)).toBe("sábado");
-  expect(describeDay("2026-12-31", today)).toBe("jueves, 31 de diciembre");
-  expect(describeDay("2027-01-01", today)).toBe("viernes, 1 de enero de 2027");
-  expect(describeWeek("2026-12-31")).toBe(
+  expect(nameOfDay("2026-12-31", today, texts)).toBe("Hoy");
+  expect(nameOfDay("2027-01-01", today, texts)).toBe("Mañana");
+  expect(nameOfDay("2026-12-30", today, texts)).toBe("Ayer");
+  expect(nameOfDay("2027-01-02", today, texts)).toBe("sábado");
+  expect(describeDay("2026-12-31", today, texts)).toBe("jueves, 31 de diciembre");
+  expect(describeDay("2027-01-01", today, texts)).toBe("viernes, 1 de enero de 2027");
+  expect(describeWeek("2026-12-31", texts)).toBe(
     "Semana del 28 de diciembre al 3 de enero",
   );
-  expect(describeWeek("2026-12-27")).toBe("Semana del 21 al 27 de diciembre");
+  expect(describeWeek("2026-12-27", texts)).toBe("Semana del 21 al 27 de diciembre");
 });

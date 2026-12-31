@@ -1,8 +1,7 @@
 import type { KeyboardEvent, Ref, SubmitEvent } from "react";
 
-import { texts } from "@/lib/texts";
-
 import styles from "./conversation.module.css";
+import { useTexts } from "./texts";
 
 const MAX_LENGTH = 4000;
 
@@ -21,6 +20,7 @@ export function MessageField({
   onWrite,
   onSend,
 }: Props) {
+  const texts = useTexts();
   const message = draft.trim();
   // The API counts characters, and `length` counts two for an emoji.
   const length = [...message].length;

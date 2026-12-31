@@ -1,21 +1,30 @@
-import { texts } from "@/lib/texts";
+import type { Texts } from "@/lib/texts";
 
 /** Days are text such as 2026-12-31. UTC avoids the changes of hour of the device. */
 const toDate = (day: string) => new Date(`${day}T00:00:00Z`);
 
-const format = (options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(texts.language, { ...options, timeZone: "UTC" });
+const FORMATS = {
+  weekday: { weekday: "long" },
+  number: { day: "numeric" },
+  short: { day: "numeric", month: "long" },
+  complete: { weekday: "long", day: "numeric", month: "long" },
+  withYear: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
 
-const WEEKDAY = format({ weekday: "long" });
-const NUMBER = format({ day: "numeric" });
-const SHORT = format({ day: "numeric", month: "long" });
-const COMPLETE = format({ weekday: "long", day: "numeric", month: "long" });
-const WITH_YEAR = format({
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
+const created = new Map<string, Intl.DateTimeFormat>();
+
+function write(day: string, name: keyof typeof FORMATS, { locale }: Texts) {
+  const key = `${locale} ${name}`;
+  let format = created.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, {
+      ...FORMATS[name],
+      timeZone: "UTC",
+    });
+    created.set(key, format);
+  }
+  return format.format(toDate(day));
+}
 
 export function addDays(day: string, days: number): string {
   const date = toDate(day);
@@ -28,24 +37,24 @@ export function mondayOf(day: string): string {
 }
 
 /** Name of the day next to today, or its day of the week. */
-export function nameOfDay(day: string, today: string): string {
+export function nameOfDay(day: string, today: string, texts: Texts): string {
   if (day === today) return texts.agenda.today;
   if (day === addDays(today, 1)) return texts.agenda.tomorrow;
   if (day === addDays(today, -1)) return texts.agenda.yesterday;
-  return WEEKDAY.format(toDate(day));
+  return write(day, "weekday", texts);
 }
 
-export function describeDay(day: string, today: string): string {
+export function describeDay(day: string, today: string, texts: Texts): string {
   const sameYear = day.slice(0, 4) === today.slice(0, 4);
-  return (sameYear ? COMPLETE : WITH_YEAR).format(toDate(day));
+  return write(day, sameYear ? "complete" : "withYear", texts);
 }
 
-export function describeWeek(day: string): string {
+export function describeWeek(day: string, texts: Texts): string {
   const monday = mondayOf(day);
   const sunday = addDays(monday, 6);
   const sameMonth = monday.slice(0, 7) === sunday.slice(0, 7);
   return texts.agenda.week(
-    (sameMonth ? NUMBER : SHORT).format(toDate(monday)),
-    SHORT.format(toDate(sunday)),
+    write(monday, sameMonth ? "number" : "short", texts),
+    write(sunday, "short", texts),
   );
 }

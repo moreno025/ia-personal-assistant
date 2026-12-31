@@ -1,8 +1,8 @@
 import type { Task } from "@/lib/agenda/agenda";
 import type { Change } from "@/lib/agenda/client";
-import { texts } from "@/lib/texts";
 
 import styles from "./day.module.css";
+import { useTexts } from "./texts";
 
 type Props = {
   task: Task;
@@ -14,6 +14,7 @@ type Props = {
 };
 
 export function TaskItem({ task, when, saving, onOpen, onChange }: Props) {
+  const texts = useTexts();
   const { id, title, time, status } = task;
   const minutes = task.duration_minutes;
   const details = [

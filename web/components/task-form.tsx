@@ -10,12 +10,10 @@ import {
   toTask,
   valuesOf,
 } from "@/lib/agenda/form";
-import { texts } from "@/lib/texts";
 
 import styles from "./day.module.css";
 import { DeleteConfirmation } from "./delete-confirmation";
-
-const form = texts.agenda.form;
+import { useTexts } from "./texts";
 
 type FormError = Rejection | "unavailable" | "incompleteTime";
 
@@ -29,6 +27,8 @@ type Props = {
 };
 
 export function TaskForm({ task, day, today, onChange, onClose }: Props) {
+  const texts = useTexts();
+  const form = texts.agenda.form;
   const dialog = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<FormValues>(() =>
     task ? valuesOf(task) : emptyValues(day, today),
@@ -116,8 +116,8 @@ export function TaskForm({ task, day, today, onChange, onClose }: Props) {
           <p>
             {texts.agenda.status[task.status as "done" | "skipped"]} ·{" "}
             {task.whole_week
-              ? describeWeek(task.date)
-              : describeDay(task.date, today)}
+              ? describeWeek(task.date, texts)
+              : describeDay(task.date, today, texts)}
           </p>
         ) : (
           <>
@@ -154,7 +154,7 @@ export function TaskForm({ task, day, today, onChange, onClose }: Props) {
               {form.wholeWeek}
             </label>
             {values.wholeWeek && values.date && (
-              <p className={styles.details}>{describeWeek(values.date)}</p>
+              <p className={styles.details}>{describeWeek(values.date, texts)}</p>
             )}
             <label className={styles.input}>
               {form.time}

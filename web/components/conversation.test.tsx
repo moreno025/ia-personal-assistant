@@ -13,10 +13,12 @@ import {
   status,
   stored,
 } from "@/lib/chat/fake-api";
-import { texts } from "@/lib/texts";
+import { textsFor } from "@/lib/texts";
 
 import { Conversation } from "./conversation";
 import { SignOut } from "./sign-out";
+
+const texts = textsFor("es");
 
 vi.mock("@/app/login/actions", () => ({ signOut: vi.fn() }));
 

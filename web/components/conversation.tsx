@@ -21,13 +21,13 @@ import {
   type Turn,
 } from "@/lib/chat/conversation";
 import { keepDraft, readDraft } from "@/lib/chat/draft";
-import { texts } from "@/lib/texts";
 
 import styles from "./conversation.module.css";
 import { Koi } from "./koi";
 import { MessageField } from "./message-field";
 import { PlanCard } from "./plan-card";
 import { Reply, SpokenReply } from "./reply";
+import { useTexts } from "./texts";
 
 const NEAR_THE_END_PX = 40;
 
@@ -38,6 +38,7 @@ type Props = {
 };
 
 export function Conversation({ field, onReplyEnd }: Props) {
+  const texts = useTexts();
   const [state, dispatch] = useReducer(reduceConversation, EMPTY_CONVERSATION);
   const { history, messages, turn, draft } = state;
   const list = useRef<HTMLDivElement>(null);
@@ -196,6 +197,7 @@ function MessageItem({
   plan,
   planActions,
 }: MessageItemProps) {
+  const texts = useTexts();
   return (
     <li className={role === "user" ? styles.user : styles.assistant}>
       <span className="visually-hidden">{texts.chat[role]}</span>
@@ -242,6 +244,7 @@ type FailedTurnProps = {
 };
 
 function FailedTurn({ turn, onRetry }: FailedTurnProps) {
+  const texts = useTexts();
   return (
     <div className={styles.notice}>
       <p role="alert">

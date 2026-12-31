@@ -2,13 +2,14 @@
 
 import { useActionState } from "react";
 
-import { texts } from "@/lib/texts";
+import { useTexts } from "@/components/texts";
 
 import { type LoginState, signIn } from "./actions";
 
 const EMPTY: LoginState = { error: null, email: "" };
 
 export function LoginForm() {
+  const texts = useTexts();
   const [state, action, pending] = useActionState(signIn, EMPTY);
 
   return (

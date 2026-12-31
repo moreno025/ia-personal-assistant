@@ -133,10 +133,6 @@
     display: block;
   }
 
-  .narrow {
-    display: none;
-  }
-
   .bar nav {
     margin-bottom: auto;
   }
