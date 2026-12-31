@@ -11,6 +11,7 @@ import { Day } from "./day";
 import { Greeting } from "./greeting";
 import styles from "./home.module.css";
 import { Koi } from "./koi";
+import { NewVersion } from "./new-version";
 import { Settings } from "./settings";
 import { useTexts } from "./texts";
 import { useAgenda } from "./use-agenda";
@@ -19,10 +20,11 @@ const TABS = ["chat", "day"] as const;
 
 type Props = {
   theme: Theme;
+  version: string;
   landscape: ReactNode;
 };
 
-export function Home({ theme, landscape }: Props) {
+export function Home({ theme, version, landscape }: Props) {
   const texts = useTexts();
   const agenda = useAgenda();
   // Only matters on a narrow screen.
@@ -63,6 +65,7 @@ export function Home({ theme, landscape }: Props) {
             <div className={styles.landscape}>{landscape}</div>
             <Greeting />
           </div>
+          <NewVersion version={version} className={styles.notice} />
           <div className={styles.day}>
             <Day controls={agenda} />
           </div>

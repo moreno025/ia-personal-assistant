@@ -1,6 +1,6 @@
 .greeting {
   position: absolute;
-  top: 20px;
+  top: calc(20px + var(--inset-top));
   left: 20px;
 }
 
@@ -15,7 +15,7 @@
 
 @media (min-width: 768px) {
   .greeting {
-    top: 26px;
+    top: calc(26px + var(--inset-top));
     left: 30px;
   }
 

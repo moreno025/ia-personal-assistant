@@ -1,20 +1,21 @@
 .home {
   position: relative;
   height: 100dvh;
+  padding: 0 var(--inset-right) 0 var(--inset-left);
   overflow: hidden;
 }
 
 .bar {
   position: absolute;
   z-index: 1;
-  top: 12px;
-  right: 12px;
+  top: calc(12px + var(--inset-top));
+  right: calc(12px + var(--inset-right));
 }
 
 .main {
   display: grid;
   height: 100%;
-  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
 }
 
 .center {
@@ -23,7 +24,7 @@
 
 .scene {
   position: relative;
-  height: max(264px, calc(74px + 44.5vw));
+  height: calc(var(--inset-top) + max(264px, 74px + 44.5vw));
   flex: none;
   overflow: hidden;
   background: var(--sky-top);
@@ -31,13 +32,13 @@
 
 .landscape {
   position: absolute;
-  inset: 74px 0 0;
+  inset: calc(74px + var(--inset-top)) 0 0;
 }
 
 .day,
 .panel {
   min-height: 0;
-  grid-area: 2 / 1;
+  grid-area: 3 / 1;
   background: var(--card);
 }
 
@@ -49,7 +50,7 @@
 
 .tabs {
   display: flex;
-  padding: 0 8px env(safe-area-inset-bottom);
+  padding: 0 8px var(--inset-bottom);
   border-top: 1px solid var(--soft);
   background: var(--card);
 }
@@ -86,6 +87,10 @@
   font-weight: 600;
 }
 
+.notice {
+  grid-area: 2 / 1;
+}
+
 .wide,
 .open,
 .close {
@@ -95,7 +100,7 @@
 /* The keyboard leaves no room for the landscape. */
 @media (max-width: 767px) and (max-height: 520px) {
   .scene {
-    height: 68px;
+    height: calc(68px + var(--inset-top));
   }
 
   .landscape {
@@ -110,16 +115,18 @@
 @media (min-width: 768px) {
   .home {
     display: flex;
+    padding-left: 0;
   }
 
   .bar {
     position: static;
     display: flex;
-    width: 178px;
+    width: calc(178px + var(--inset-left));
     flex: none;
     flex-direction: column;
     gap: 8px;
-    padding: 22px 12px;
+    padding: calc(22px + var(--inset-top)) 12px
+      calc(22px + var(--inset-bottom)) calc(12px + var(--inset-left));
     background: var(--main);
     color: var(--on-main);
   }
@@ -170,13 +177,17 @@
 
   [data-tab] .day {
     position: absolute;
-    top: 124px;
-    bottom: 24px;
+    top: calc(124px + var(--inset-top));
+    bottom: calc(24px + var(--inset-bottom));
     left: 30px;
     width: min(460px, calc(100% - 230px));
     border-radius: 18px;
     overflow: hidden;
     visibility: visible;
+  }
+
+  .center:has(.notice > *) .day {
+    top: calc(196px + var(--inset-top));
   }
 
   [data-chat="open"] .day {
@@ -187,10 +198,19 @@
     inset: 0;
   }
 
+  .notice {
+    position: absolute;
+    top: calc(124px + var(--inset-top));
+    left: 30px;
+    width: min(460px, calc(100% - 60px));
+    border-radius: 18px;
+    overflow: hidden;
+  }
+
   .open {
     position: absolute;
     right: 26px;
-    bottom: 24px;
+    bottom: calc(24px + var(--inset-bottom));
     display: flex;
     height: 54px;
     align-items: center;
@@ -216,6 +236,7 @@
 
   .chat {
     width: 350px;
+    padding: var(--inset-top) 0 var(--inset-bottom);
   }
 
   [data-chat="open"][data-tab] .panel {
@@ -243,7 +264,8 @@
 
 /* With the chat open there is little room left for the day. */
 @media (min-width: 768px) and (max-width: 1023px) {
-  [data-tab][data-chat="open"] .day {
+  [data-tab][data-chat="open"] .day,
+  [data-chat="open"] .notice {
     left: 12px;
     width: calc(100% - 24px);
   }

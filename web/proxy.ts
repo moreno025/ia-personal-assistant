@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { readSession, RequestCookies } from "@/lib/server/session";
 
 export const config = {
-  matcher: "/((?!api/|_next/static/|_next/image|favicon.ico).*)",
+  matcher: "/((?!api/|_next/static/|_next/image|favicon.ico|manifest.webmanifest$|icons/).*)",
 };
 
 /** Renew the session and choose the screen. The API is the one that protects the data. */

@@ -9,8 +9,9 @@
 }
 
 .panel {
-  width: min(440px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  width: min(440px, calc(100vw - 24px - var(--inset-left) - var(--inset-right)));
+  inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+  max-height: calc(100dvh - 24px - var(--inset-top) - var(--inset-bottom));
   padding: 20px;
   border: 0;
   border-radius: 18px;

@@ -36,7 +36,7 @@ afterEach(() => {
 
 test("the focus goes to the field when the chat opens, and back when it closes", async () => {
   fakeApi({ messages: [stored()] }, fakeTasks());
-  render(<Home theme="pond" landscape={null} />);
+  render(<Home theme="pond" version="v1" landscape={null} />);
   await press(texts.chat.open);
   expect(document.activeElement).toBe(field());
   await press(texts.chat.close);
@@ -48,7 +48,7 @@ test("the focus goes to the field when the chat opens, and back when it closes",
 test("closing the chat does not interrupt a reply", async () => {
   const reply = openReply();
   fakeApi({ messages: [stored()], chat: [reply.answer] }, fakeTasks());
-  render(<Home theme="pond" landscape={null} />);
+  render(<Home theme="pond" version="v1" landscape={null} />);
   await press(texts.chat.open);
   await waitFor(() => expect(screen.queryByText(texts.chat.loading)).toBeNull());
   await user.type(field(), "Hola{Enter}");
@@ -63,7 +63,7 @@ test("closing the chat does not interrupt a reply", async () => {
 
 test("the entries are only the chat and the day", () => {
   fakeApi({ messages: [stored()] }, fakeTasks());
-  render(<Home theme="pond" landscape={null} />);
+  render(<Home theme="pond" version="v1" landscape={null} />);
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     texts.home,
   ]);
@@ -76,7 +76,7 @@ test("the entries are only the chat and the day", () => {
 test("the greeting and the date change with the hour of the device", () => {
   vi.useFakeTimers({ now: new Date(2026, 11, 30, 23, 59) });
   fakeApi({ messages: [stored()] }, fakeTasks());
-  render(<Home theme="pond" landscape={null} />);
+  render(<Home theme="pond" version="v1" landscape={null} />);
   expect(screen.getByText("miércoles, 30 de diciembre")).toBeDefined();
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("jueves, 31 de diciembre")).toBeDefined();
@@ -84,7 +84,7 @@ test("the greeting and the date change with the hour of the device", () => {
 
 async function openHome(...answers: Parameters<typeof fakeApi>) {
   fakeApi(...answers);
-  render(<Home theme="pond" landscape={null} />);
+  render(<Home theme="pond" version="v1" landscape={null} />);
   await waitFor(() => expect(screen.queryByText(texts.chat.loading)).toBeNull());
 }
 
@@ -158,7 +158,7 @@ test("the settings and another language keep the reply and the draft", async () 
   fakeSettings();
   const page = (language: Language) => (
     <TextsProvider language={language}>
-      <Home theme="pond" landscape={null} />
+      <Home theme="pond" version="v1" landscape={null} />
     </TextsProvider>
   );
   const { rerender } = render(page("es"));

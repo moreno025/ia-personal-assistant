@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "vitest";
 
-import { applyTheme, readTheme, THEMES } from "./theme";
+import { applyTheme, readTheme, THEME_COLORS, THEMES } from "./theme";
 
 const css = readFileSync("app/globals.css", "utf8");
 
@@ -74,8 +74,14 @@ test.each([
   expect(readTheme(value)).toBe(theme);
 });
 
+test.each(THEMES)("the color around the app is the top of the sky of %s", (theme) => {
+  expect(colorsOf(theme).get("sky-top")).toBe(THEME_COLORS[theme]);
+});
+
 test("choosing a theme changes the page and is remembered", () => {
+  document.head.innerHTML = '<meta name="theme-color" content="#f6ecc6">';
   applyTheme("snow");
   expect(document.documentElement.dataset.theme).toBe("snow");
   expect(document.cookie).toContain("theme=snow");
+  expect(document.querySelector("meta")?.content).toBe(THEME_COLORS.snow);
 });

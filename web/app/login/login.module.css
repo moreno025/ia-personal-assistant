@@ -2,7 +2,8 @@
   position: relative;
   display: grid;
   min-height: 100dvh;
-  padding: 20px;
+  padding: calc(20px + var(--inset-top)) calc(20px + var(--inset-right))
+    calc(20px + var(--inset-bottom)) calc(20px + var(--inset-left));
   place-items: center;
 }
 

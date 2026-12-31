@@ -29,6 +29,10 @@ export const en: Texts = {
     },
   },
   signOut: "Sign out",
+  newVersion: {
+    notice: "There is a new version.",
+    update: "Update",
+  },
   settings: {
     title: "Settings",
     close: "Close",
