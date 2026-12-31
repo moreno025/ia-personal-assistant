@@ -7,6 +7,7 @@ Usage, from the root of the repository:
 import argparse
 import datetime as dt
 import io
+import re
 import sys
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 
 from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import Chat
 from application.history import StoredMessage
@@ -25,14 +27,26 @@ from application.model import (
     ReplyError,
     ToolDefinition,
 )
-from application.task_tools import TaskTools
+from application.settings import Preferences
+from application.settings_text import CORRECTIONS_HEADING
 from application.tasks import Tasks
+from application.tools import AssistantTools
 from config import Settings
 from domain.day_plan import DayPlan
+from domain.settings import AssistantSettings, Language
 from domain.task import Task
 from evals.cases import CASES, NOW, PREVIOUS, Case, Expected
 
 PARALLEL_CASES = 5
+COMMON_WORDS = {
+    Language.SPANISH: "el la los las un una de del que en y para por con tu te lo se "
+    "es está he ha a al le me qué su ya si mañana hoy tarea "
+    "hecho guardado borrado eliminado",
+    Language.ENGLISH: "the a an of to that in and for with your you it is are was i "
+    "have has tomorrow today task done saved deleted removed",
+    Language.FRENCH: "le la les un une de du que en et pour avec ton te est demain",
+    Language.ITALIAN: "il la gli un una di del che in e per con tuo ti è domani",
+}
 
 
 class RecordingModel:
@@ -95,8 +109,10 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
                 plan=case.previous_plan,
             ),
         )
-    tools = TaskTools(Tasks(repository, lambda: NOW))
-    chat = Chat(recorder, tools, history, lambda: NOW)
+    settings = MemorySettings(case.settings)
+    preferences = Preferences(settings)
+    tools = AssistantTools(Tasks(repository, lambda: NOW), preferences)
+    chat = Chat(recorder, tools, preferences, history, lambda: NOW)
 
     problems = []
     reply, plan = "", None
@@ -109,6 +125,9 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     used = tuple(call.name for r in recorder.replies for call in r.tool_calls)
     problems += compare(case.expected, repository.all())
     problems += compare_plan(case.planned, plan)
+    expected_settings = case.expected_settings or case.settings
+    problems += compare_settings(expected_settings, settings.get())
+    problems += compare_reply(expected_settings.language, case.corrections, reply)
     if case.tool and case.tool not in used:
         problems.append(f"{case.tool} was not used")
     if case.asks is not None and case.asks != ("?" in reply):
@@ -154,6 +173,40 @@ def compare_plan(
             for entry in proposed
         )
     ]
+
+
+def compare_settings(
+    expected: AssistantSettings, found: AssistantSettings | None
+) -> list[str]:
+    """Explain that the settings are not the expected ones."""
+    return [] if found == expected else [f"settings: {found}, not {expected}"]
+
+
+def compare_reply(
+    language: Language, corrections: tuple[int, int], reply: str
+) -> list[str]:
+    """Explain that the reply has another language or number of corrections."""
+    text, heading, section = reply.partition(CORRECTIONS_HEADING)
+    problems = []
+    found = recognize_language(text)
+    if found not in (None, language):
+        problems.append(f"the reply is in {found.name}, not in {language.name}")
+    count = sum(line.lstrip().startswith("- ") for line in section.splitlines())
+    least, most = corrections
+    if not least <= count <= most or (heading and not count):
+        problems.append(f"{count} corrections, not from {least} to {most}")
+    return problems
+
+
+def recognize_language(text: str) -> Language | None:
+    """Return the language with more common words, or None if it is not clear."""
+    words = re.findall(r"\w+", text.casefold())
+    counts = {
+        language: sum(word in common.split() for word in words)
+        for language, common in COMMON_WORDS.items()
+    }
+    first, second = sorted(counts, key=lambda language: -counts[language])[:2]
+    return first if counts[first] > counts[second] else None
 
 
 def _matches(wanted: Expected, task: Task) -> bool:

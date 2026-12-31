@@ -6,10 +6,12 @@ from typing import Any
 
 import pytest
 
+from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.model import ToolCall, ToolResult
-from application.task_tools import TaskTools
+from application.settings import Preferences
 from application.tasks import Tasks
+from application.tools import AssistantTools
 from domain.task import Task
 
 NOW = dt.datetime(2030, 1, 15, 18, 0, tzinfo=dt.UTC)
@@ -27,6 +29,7 @@ STRICT_KEYWORDS = {
     "additionalProperties",
     "anyOf",
     "description",
+    "enum",
     "format",
     "pattern",
     "properties",
@@ -36,16 +39,20 @@ STRICT_KEYWORDS = {
 }
 
 
+def create_tools(tasks: Tasks) -> AssistantTools:
+    return AssistantTools(tasks, Preferences(MemorySettings()))
+
+
 @pytest.fixture
-def tools() -> TaskTools:
-    return TaskTools(Tasks(MemoryTasks(), now=lambda: NOW))
+def tools() -> AssistantTools:
+    return create_tools(Tasks(MemoryTasks(), now=lambda: NOW))
 
 
-def run(tools: TaskTools, name: str, arguments: object) -> ToolResult:
+def run(tools: AssistantTools, name: str, arguments: object) -> ToolResult:
     return tools.start().run(ToolCall("call_1", name, arguments))
 
 
-def agenda(tools: TaskTools) -> list[dict[str, Any]]:
+def agenda(tools: AssistantTools) -> list[dict[str, Any]]:
     result = run(tools, "view_agenda", {"start": "2030-01-15", "end": "2030-01-31"})
     assert not result.is_error
     assert not result.data_changed
@@ -53,7 +60,7 @@ def agenda(tools: TaskTools) -> list[dict[str, Any]]:
     return found
 
 
-def test_create_task_returns_the_saved_task(tools: TaskTools) -> None:
+def test_create_task_returns_the_saved_task(tools: AssistantTools) -> None:
     result = run(tools, "create_task", DENTIST)
 
     task = json.loads(result.content)
@@ -76,7 +83,7 @@ def test_create_task_returns_the_saved_task(tools: TaskTools) -> None:
     assert agenda(tools) == [task]
 
 
-def test_task_is_found_moved_and_completed(tools: TaskTools) -> None:
+def test_task_is_found_moved_and_completed(tools: AssistantTools) -> None:
     run(tools, "create_task", DENTIST)
     [task] = agenda(tools)
 
@@ -118,7 +125,7 @@ def test_task_is_found_moved_and_completed(tools: TaskTools) -> None:
     ],
 )
 def test_error_explains_the_reason_and_changes_nothing(
-    tools: TaskTools, name: str, arguments: object, reason: str
+    tools: AssistantTools, name: str, arguments: object, reason: str
 ) -> None:
     result = run(tools, name, arguments)
 
@@ -132,7 +139,7 @@ def test_overdue_task_is_found_and_skipped() -> None:
     repository = MemoryTasks()
     repository.save(Task("t1", "Gimnasio", dt.date(2030, 1, 14)))
     repository.save(Task("t2", "Dentista", NOW.date()))
-    tools = TaskTools(Tasks(repository, now=lambda: NOW))
+    tools = create_tools(Tasks(repository, now=lambda: NOW))
 
     overdue = run(tools, "view_overdue", {})
     [task] = json.loads(overdue.content)["tasks"]
@@ -151,7 +158,7 @@ def test_overdue_task_is_found_and_skipped() -> None:
     assert agenda_of_monday["tasks"] == [task | {"status": "skipped"}]
 
 
-def test_done_task_is_not_skipped(tools: TaskTools) -> None:
+def test_done_task_is_not_skipped(tools: AssistantTools) -> None:
     run(tools, "create_task", DENTIST)
     [task] = agenda(tools)
     run(tools, "complete_task", {"task_id": task["id"]})
@@ -166,10 +173,11 @@ def test_done_task_is_not_skipped(tools: TaskTools) -> None:
 
 def objects(schema: dict[str, Any]) -> list[dict[str, Any]]:
     """Return the schema of the arguments and those of the objects inside them."""
-    return [schema, *schema.get("$defs", {}).values()]
+    inside = schema.get("$defs", {}).values()
+    return [schema, *(part for part in inside if part["type"] == "object")]
 
 
-def test_every_tool_is_described(tools: TaskTools) -> None:
+def test_every_tool_is_described(tools: AssistantTools) -> None:
     assert [tool.name for tool in tools.definitions] == [
         "create_task",
         "view_agenda",
@@ -180,6 +188,7 @@ def test_every_tool_is_described(tools: TaskTools) -> None:
         "delete_task",
         "plan_day",
         "save_plan",
+        "change_settings",
     ]
     for tool in tools.definitions:
         assert tool.description
@@ -188,7 +197,7 @@ def test_every_tool_is_described(tools: TaskTools) -> None:
                 assert field["description"]
 
 
-def test_schemas_follow_the_rules_of_strict_mode(tools: TaskTools) -> None:
+def test_schemas_follow_the_rules_of_strict_mode(tools: AssistantTools) -> None:
     for tool in tools.definitions:
         for schema in objects(tool.input_schema):
             assert schema["additionalProperties"] is False
@@ -200,7 +209,7 @@ def test_schemas_follow_the_rules_of_strict_mode(tools: TaskTools) -> None:
                 assert set(node) <= STRICT_KEYWORDS
 
 
-def test_task_without_a_day_is_for_this_week(tools: TaskTools) -> None:
+def test_task_without_a_day_is_for_this_week(tools: AssistantTools) -> None:
     arguments = DENTIST | {"title": "Comprar leche", "date": None, "time": None}
 
     task = json.loads(run(tools, "create_task", arguments).content)
@@ -217,7 +226,7 @@ def test_task_without_a_day_is_for_this_week(tools: TaskTools) -> None:
     ],
 )
 def test_day_and_week_are_compared_with_each_other(
-    tools: TaskTools, existing: dict[str, Any], new: dict[str, Any]
+    tools: AssistantTools, existing: dict[str, Any], new: dict[str, Any]
 ) -> None:
     run(tools, "create_task", DENTIST | existing)
 
@@ -228,7 +237,7 @@ def test_day_and_week_are_compared_with_each_other(
     assert len(agenda(tools)) == 1
 
 
-def test_other_weeks_are_not_compared(tools: TaskTools) -> None:
+def test_other_weeks_are_not_compared(tools: AssistantTools) -> None:
     run(tools, "create_task", DENTIST | {"date": None, "time": None})
 
     result = run(tools, "create_task", DENTIST | {"date": "2030-01-21"})
@@ -243,7 +252,7 @@ def delete(task: Task, call_id: str = "call_1") -> ToolCall:
 def test_first_deletion_only_asks_even_if_it_is_repeated() -> None:
     tasks = Tasks(MemoryTasks(), now=lambda: NOW)
     task = tasks.create("Dentista", None)
-    session = TaskTools(tasks).start()
+    session = create_tools(tasks).start()
 
     results = [session.run(delete(task))]
     session.results_sent()
@@ -263,7 +272,7 @@ def test_confirmed_tasks_are_deleted_and_nothing_else() -> None:
     dentist, bread, milk = (
         tasks.create(title, None) for title in ("Dentista", "Pan", "Leche")
     )
-    session = TaskTools(tasks).start(confirmable=[dentist.id, bread.id])
+    session = create_tools(tasks).start(confirmable=[dentist.id, bread.id])
 
     results = [session.run(delete(task)) for task in (dentist, bread, milk)]
 
@@ -277,7 +286,7 @@ def test_confirmed_tasks_are_deleted_and_nothing_else() -> None:
 def test_waiting_tasks_are_described_unless_they_no_longer_exist() -> None:
     tasks = Tasks(MemoryTasks(), now=lambda: NOW)
     task = tasks.create("Dentista", None)
-    tools = TaskTools(tasks)
+    tools = create_tools(tasks)
     session = tools.start(confirmable=[task.id, "gone"])
 
     assert task.id in session.describe_confirmable()
@@ -313,12 +322,12 @@ def repository() -> MemoryTasks:
 
 
 @pytest.fixture
-def planning_tools(repository: MemoryTasks) -> TaskTools:
-    return TaskTools(Tasks(repository, now=lambda: NOW))
+def planning_tools(repository: MemoryTasks) -> AssistantTools:
+    return create_tools(Tasks(repository, now=lambda: NOW))
 
 
 def test_plan_is_proposed_with_what_was_left_out_and_not_saved(
-    planning_tools: TaskTools, repository: MemoryTasks
+    planning_tools: AssistantTools, repository: MemoryTasks
 ) -> None:
     session = planning_tools.start()
 
@@ -365,7 +374,7 @@ def test_plan_is_proposed_with_what_was_left_out_and_not_saved(
     ],
 )
 def test_invalid_plan_is_not_proposed(
-    planning_tools: TaskTools, call: ToolCall, reason: str
+    planning_tools: AssistantTools, call: ToolCall, reason: str
 ) -> None:
     session = planning_tools.start()
 
@@ -376,7 +385,7 @@ def test_invalid_plan_is_not_proposed(
     assert session.proposed_plan is None
 
 
-def test_last_valid_plan_is_the_proposed_one(planning_tools: TaskTools) -> None:
+def test_last_valid_plan_is_the_proposed_one(planning_tools: AssistantTools) -> None:
     session = planning_tools.start()
 
     for time in ("10:30", "12:00", "18:00"):
@@ -387,7 +396,7 @@ def test_last_valid_plan_is_the_proposed_one(planning_tools: TaskTools) -> None:
 
 
 def test_only_the_plan_of_the_previous_reply_is_saved(
-    planning_tools: TaskTools, repository: MemoryTasks
+    planning_tools: AssistantTools, repository: MemoryTasks
 ) -> None:
     proposing = planning_tools.start()
     proposing.run(plan_at("18:00"))
@@ -412,7 +421,7 @@ def test_only_the_plan_of_the_previous_reply_is_saved(
 
 @pytest.mark.parametrize("time", ["19:00", "10:30"])
 def test_previous_plan_is_not_saved_after_trying_another_one(
-    planning_tools: TaskTools, repository: MemoryTasks, time: str
+    planning_tools: AssistantTools, repository: MemoryTasks, time: str
 ) -> None:
     first = planning_tools.start()
     first.run(plan_at("18:00"))
@@ -423,7 +432,7 @@ def test_previous_plan_is_not_saved_after_trying_another_one(
     assert repository.get("gym") == GYM
 
 
-def test_pending_plan_is_described(planning_tools: TaskTools) -> None:
+def test_pending_plan_is_described(planning_tools: AssistantTools) -> None:
     first = planning_tools.start()
     first.run(plan_at("18:00"))
 

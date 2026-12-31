@@ -20,9 +20,11 @@ from application.model import (
     ToolResults,
     UserMessage,
 )
+from application.settings import Preferences
+from application.settings_text import describe_settings
 from application.storage import StorageUnavailableError
-from application.task_tools import TOOLS, TaskTools, ToolSession
 from application.tool_base import WEEKDAYS
+from application.tools import TOOLS, AssistantTools, ToolSession
 from domain.day_plan import DayPlan
 
 logger = logging.getLogger(__name__)
@@ -37,10 +39,23 @@ INSTRUCTIONS = """\
 You are the personal assistant of a single user.
 
 Replies:
-- Reply in Spanish, unless the user asks for another language.
+- Follow the settings of the user, which you receive with the current date. They \
+prevail over the language and the tone of the previous messages, also yours.
 - Be brief and direct. Use only the length that the question needs.
-- Be honest: if you do not know something, or a plan is not realistic, say so \
-tactfully.
+- Be honest: if you do not know something, or a plan is not realistic, say so.
+- The tone changes only the words, never your honesty, your brevity or what needs a \
+confirmation. In delicate matters, such as health or a hard moment, be considerate \
+and do not swear, whatever the tone is.
+
+Settings:
+- Change them only when the user asks for a lasting change of how you talk. If they \
+ask for one reply or a fragment in another language, write only that in it and change \
+nothing. If they just write in another language, change nothing either.
+- You cannot change the language of the app or its theme. If the user asks for it, say \
+that they are in the settings panel of the app, and do not change your own settings.
+- The app has buttons that send messages in Spanish or English, such as "Sí, \
+bórralo" or "Yes, save the plan". Understand them as an answer to your question. Never \
+correct them, and reply in the language of the settings.
 
 Tasks:
 - Create, move, complete, skip or delete tasks only when the user asks for it or \
@@ -57,6 +72,8 @@ existed.
 - If several tasks match what the user says, change none and ask which one.
 - Claim that something is done only if the result of the tool confirms it. If a \
 tool fails, say so.
+- Write the title of a task in the language in which the user says it, with its \
+mistakes corrected.
 - When you save or move a task, mention its day of the week, date and time.
 - Deleting a task needs a confirmation in the next message of the user. Name the \
 task and ask. Do not say that it is deleted until the tool confirms it.
@@ -121,16 +138,18 @@ class Chat:
     def __init__(
         self,
         model: ChatModel,
-        tools: TaskTools,
+        tools: AssistantTools,
+        preferences: Preferences,
         history: MessageHistory,
         now: Callable[[], dt.datetime],
     ) -> None:
-        """Receive the model, its tools, the history and a clock.
+        """Receive the model, its tools, the settings, the history and a clock.
 
         The clock gives the time in the time zone of the user.
         """
         self._model = model
         self._tools = tools
+        self._preferences = preferences
         self._history = history
         self._now = now
 
@@ -146,13 +165,17 @@ class Chat:
         try:
             now = self._now()
             previous = self._history.recent(REMEMBERED_MESSAGES)
+            settings = self._preferences.current()
             session = (
                 self._tools.start(previous[-1].deletion_requests, previous[-1].plan)
                 if previous
                 else self._tools.start()
             )
             instructions = Instructions(
-                INSTRUCTIONS, describe_dates(now) + session.describe_confirmable()
+                INSTRUCTIONS,
+                describe_dates(now)
+                + describe_settings(settings)
+                + session.describe_confirmable(),
             )
             conversation = [_remember(item, now.tzinfo) for item in previous]
             conversation.append(UserMessage(message))

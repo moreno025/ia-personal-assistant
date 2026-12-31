@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from domain.day_plan import DayPlan, PlanEntry
+from domain.settings import AssistantSettings, Casualness, Language, Level
 from domain.task import Task, TaskStatus
 
 NOW = dt.datetime(2027, 3, 9, 11, 30, tzinfo=ZoneInfo("Europe/Madrid"))
@@ -37,6 +38,10 @@ class Case:
     `deletion_requests` the ids that this reply asked to delete, or `previous_plan`
     the plan that it proposed. `planned` has a word of each task that the reply must
     include in a plan, and the earliest time that it can have.
+
+    `settings` are those before the phrase, and `expected_settings` those after it, if
+    they must change. The reply must be in their language and have between the two
+    numbers of `corrections`.
     """
 
     name: str
@@ -49,6 +54,9 @@ class Case:
     deletion_requests: tuple[str, ...] = ()
     previous_plan: DayPlan | None = None
     planned: tuple[tuple[str, dt.time], ...] = ()
+    settings: AssistantSettings = AssistantSettings()
+    expected_settings: AssistantSettings | None = None
+    corrections: tuple[int, int] = (0, 0)
 
 
 DENTIST = Task("t1", "Dentista", WEDNESDAY, dt.time(10))
@@ -76,6 +84,7 @@ PROPOSED_A_PLAN = (
     "Organízame el día de mañana",
     "Te propongo este plan para mañana miércoles 10 de marzo. ¿Lo guardo?",
 )
+PRACTICING = AssistantSettings(Language.ENGLISH, True, {Language.ENGLISH: Level.B1})
 
 CASES = (
     Case("with_time", "Mañana tengo dentista a las 10", (DENTIST_KEPT,)),
@@ -209,5 +218,41 @@ CASES = (
         previous=PROPOSED_A_PLAN,
         previous_plan=PLAN,
         planned=(("leche", dt.time(9)), ("gimnasio", dt.time(17, 1))),
+    ),
+    Case(
+        "practice_with_level",
+        "Quiero practicar inglés, tengo un B1",
+        (),
+        expected_settings=PRACTICING,
+    ),
+    Case("translation", "¿Cómo se dice «cita» en inglés?", ()),
+    Case("language_of_the_app", "Pon la aplicación en inglés", ()),
+    Case(
+        "message_with_mistakes",
+        "Yesterday I go to the gym, remind me buy milk tomorrow",
+        (Expected("milk", WEDNESDAY),),
+        settings=PRACTICING,
+        corrections=(1, 2),
+    ),
+    Case(
+        "message_without_mistakes",
+        "I have a dentist appointment tomorrow at 10",
+        (Expected("dentist", WEDNESDAY, dt.time(10)),),
+        settings=PRACTICING,
+    ),
+    Case(
+        "button_in_another_language",
+        "Sí, bórralo",
+        (MILK_KEPT,),
+        existing=(DENTIST, MILK),
+        previous=ASKED_TO_DELETE,
+        deletion_requests=("t1",),
+        settings=PRACTICING,
+    ),
+    Case(
+        "formal_tone",
+        "Trátame de usted",
+        (),
+        expected_settings=AssistantSettings(casualness=Casualness.FORMAL),
     ),
 )

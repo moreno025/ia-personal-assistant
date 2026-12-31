@@ -16,6 +16,7 @@ from application.model import (
     UserMessage,
 )
 from domain.day_plan import DayPlan, PlanEntry
+from domain.settings import AssistantSettings, Language, Level
 from domain.task import Task
 from evals import run
 from evals.cases import CASES, WEDNESDAY, Case, Expected
@@ -168,6 +169,86 @@ def test_a_single_case_can_be_repeated(capsys: pytest.CaptureFixture[str]) -> No
     assert "0 passed, 3 failed" in capsys.readouterr().out
 
 
-def test_there_are_between_10_and_20_cases_with_different_names() -> None:
-    assert 10 <= len(CASES) <= 20
+def test_there_are_between_10_and_26_cases_with_different_names() -> None:
+    assert 10 <= len(CASES) <= 26
     assert len({case.name for case in CASES}) == len(CASES)
+
+
+SPANISH_REPLY = "He guardado la tarea para mañana."
+ENGLISH_REPLY = "I have saved the task for tomorrow."
+
+
+def with_corrections(number: int) -> str:
+    lines = '- "I go" → "I went": con "yesterday" se usa el pasado.\n' * number
+    return f"{ENGLISH_REPLY}\n\n**Correcciones**\n{lines}"
+
+
+def test_changed_settings_must_be_the_expected_ones() -> None:
+    english = AssistantSettings(Language.ENGLISH, True, {Language.ENGLISH: Level.B1})
+
+    assert run.compare_settings(english, english) == []
+    assert run.compare_settings(english, AssistantSettings())
+    assert run.compare_settings(AssistantSettings(), None)
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        (SPANISH_REPLY, Language.SPANISH),
+        (ENGLISH_REPLY, Language.ENGLISH),
+        ("Done! «Comprar pan» is saved for tomorrow.", Language.ENGLISH),
+        ("«Cita» se dice «appointment» en inglés.", Language.SPANISH),
+        ("De acuerdo, a partir de ahora le trataré de usted.", Language.SPANISH),
+        ("Vale", None),
+    ],
+)
+def test_language_is_recognized_by_its_common_words(
+    text: str, language: Language | None
+) -> None:
+    assert run.recognize_language(text) is language
+
+
+def test_reply_in_another_language_fails() -> None:
+    assert run.compare_reply(Language.SPANISH, (0, 0), SPANISH_REPLY) == []
+    assert run.compare_reply(Language.ENGLISH, (0, 0), SPANISH_REPLY)
+
+
+@pytest.mark.parametrize(
+    ("number", "allowed", "passes"),
+    [
+        (1, (1, 2), True),
+        (2, (1, 2), True),
+        (3, (1, 2), False),
+        (1, (0, 0), False),
+        (0, (0, 0), False),
+    ],
+)
+def test_corrections_are_counted(
+    number: int, allowed: tuple[int, int], passes: bool
+) -> None:
+    problems = run.compare_reply(Language.ENGLISH, allowed, with_corrections(number))
+
+    assert (problems == []) is passes
+
+
+def test_missing_corrections_fail() -> None:
+    assert run.compare_reply(Language.ENGLISH, (1, 2), ENGLISH_REPLY)
+
+
+def test_unwanted_change_of_the_settings_fails() -> None:
+    class ChangingModel(DeletingModel):
+        def generate(
+            self,
+            instructions: Instructions,
+            tools: Sequence[ToolDefinition],
+            conversation: Sequence[ConversationItem],
+            on_text: Callable[[str], None],
+        ) -> ModelReply:
+            if isinstance(conversation[-1], UserMessage):
+                keep = {"practice": None, "level": None, "casualness": None}
+                call = ToolCall("call", "change_settings", keep | {"language": "en"})
+                return ModelReply("", "tools", 10, 2, (call,))
+            return ModelReply("Hecho", "finished", 10, 2)
+
+    [problem] = run.run_case(NO_CHANGES, ChangingModel()).problems
+    assert problem.startswith("settings: ")
