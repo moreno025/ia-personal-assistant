@@ -13,15 +13,25 @@ import { GET } from "./messages/route";
 
 const API = "https://api.example.com";
 
+const background = vi.hoisted(() => [] as Promise<unknown>[]);
+
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: Promise<unknown>) => background.push(task),
+}));
+
 let supabase: Awaited<ReturnType<typeof fakeSupabase>>;
 
 beforeEach(async () => {
+  background.length = 0;
   supabase = await fakeSupabase();
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 function send(cookie?: string, headers: Record<string, string> = {}) {
@@ -66,12 +76,15 @@ test("the messages are requested with the token of the session", async () => {
   });
 });
 
-test("each piece of the reply arrives before the next one is written", async () => {
+/** A reply of the API that the test writes piece by piece. */
+function openStream() {
   let api!: ReadableStreamDefaultController<Uint8Array>;
+  const cancelled = vi.fn();
   const stream = new ReadableStream<Uint8Array>({
     start: (controller) => {
       api = controller;
     },
+    cancel: cancelled,
   });
   supabase.answer(
     "/chat",
@@ -80,6 +93,11 @@ test("each piece of the reply arrives before the next one is written", async () 
         headers: { "Content-Type": "application/x-ndjson" },
       }),
   );
+  return { api, cancelled };
+}
+
+test("each piece of the reply arrives before the next one is written", async () => {
+  const { api } = openStream();
   const renewed = await supabase.session(900);
   supabase.answer("/token", () => Response.json(renewed));
 
@@ -105,6 +123,45 @@ test("each piece of the reply arrives before the next one is written", async () 
   }
   api.close();
   expect((await reader.read()).done).toBe(true);
+});
+
+test("the reply is read to its end when the browser leaves", async () => {
+  const { api, cancelled } = openStream();
+  const response = await send(cookieOf(await supabase.session(900)));
+  expect(background).toHaveLength(1);
+  const finished = vi.fn();
+  void background[0].then(finished);
+
+  api.enqueue(Uint8Array.of(1));
+  const reader = response.body!.getReader();
+  await reader.read();
+  // It ends with the other copy, so waiting for it here would last forever.
+  const left = reader.cancel();
+  api.enqueue(Uint8Array.of(2));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(cancelled).not.toHaveBeenCalled();
+  expect(finished).not.toHaveBeenCalled();
+
+  api.close();
+  await background[0];
+  await left;
+});
+
+test("a reply that the API interrupts only fails for the browser", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { api } = openStream();
+  const response = await send(cookieOf(await supabase.session(900)));
+  api.error(new Error("interrupted"));
+  await expect(response.text()).rejects.toThrow("interrupted");
+  await expect(background[0]).resolves.toBeUndefined();
+  expect(log).toHaveBeenCalledOnce();
+});
+
+test("nothing is left to read when the API rejects the message", async () => {
+  supabase.answer("/chat", () => new Response(null, { status: 503 }));
+  const response = await send(cookieOf(await supabase.session(900)));
+  expect(response.status).toBe(503);
+  expect(background).toEqual([]);
 });
 
 test("without a session the API is not called", async () => {
@@ -164,6 +221,15 @@ test("an API that never answers is a 503", async () => {
   expect((await pending).status).toBe(503);
 });
 
+test("without the address of the API the answer is a 503 and the log names it", async () => {
+  vi.stubEnv("API_URL", undefined);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const response = await send(cookieOf(await supabase.session(900)));
+  expect(response.status).toBe(503);
+  expect(sessionIn(response)).toBeNull();
+  expect(log).toHaveBeenCalledWith(expect.stringContaining("API_URL is missing"));
+});
+
 test.each([
   ["another site", { origin: "https://evil.example.com" }, 403],
   ["another port", { origin: "https://app.example.com:8443" }, 403],
@@ -174,6 +240,15 @@ test.each([
   const response = await send(cookieOf(await supabase.session(900)), headers);
   expect(response.status).toBe(status);
   expect(supabase.calls).toEqual([]);
+});
+
+test("behind a proxy, the origin is compared with the public address", async () => {
+  supabase.answer("/chat", () => new Response("{}"));
+  const cookie = cookieOf(await supabase.session(900));
+  const proxied = { host: "localhost:5000", "x-forwarded-host": "app.example.com" };
+  expect((await send(cookie, proxied)).status).toBe(200);
+  const origin = "https://evil.example.com";
+  expect((await send(cookie, { ...proxied, origin })).status).toBe(403);
 });
 
 test("a message without an origin is rejected", async () => {

@@ -8,7 +8,7 @@ import {
   sessionIn,
 } from "@/lib/server/fake-supabase";
 
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 let supabase: Awaited<ReturnType<typeof fakeSupabase>>;
 
@@ -34,6 +34,18 @@ test.each(["/", "/anything"])("without a session, %s leads to the login", async 
   const response = await proxy(visit(path));
   expect(destination(response)).toBe("https://app.example.com/login");
   expect(supabase.calls).toEqual([]);
+});
+
+test.each([
+  ["/manifest.webmanifest", false],
+  ["/icons/icon-180.png", false],
+  ["/api/version", false],
+  ["/", true],
+  ["/login", true],
+  ["/iconset", true],
+  ["/manifest.webmanifest/other", true],
+])("the session is checked in %s: %s", (url, checked) => {
+  expect(new RegExp(`^${config.matcher}$`).test(url)).toBe(checked);
 });
 
 test("without a session, the login is shown", async () => {

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import RootLayout, { generateMetadata } from "./layout";
+import RootLayout, { generateMetadata, generateViewport } from "./layout";
 import Login from "./login/page";
 
 const cookies = new Map<string, { value: string }>();
@@ -25,7 +25,17 @@ test("the server already draws the page in English and with its theme", async ()
   expect(page).toContain('<html lang="en" data-theme="snow"');
   expect(page).toContain("<h1>Sign in</h1>");
   expect(page).toContain('<label for="password">Password</label>');
-  expect(await generateMetadata()).toEqual({ title: "Assistant" });
+  expect(page).toContain(
+    '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"/>',
+  );
+  expect(await generateMetadata()).toMatchObject({
+    title: "Assistant",
+    appleWebApp: { title: "Assistant" },
+  });
+  expect(await generateViewport()).toMatchObject({
+    themeColor: "#16243f",
+    viewportFit: "cover",
+  });
 });
 
 test.each([undefined, "fr"])(
@@ -35,6 +45,6 @@ test.each([undefined, "fr"])(
     const page = await draw();
     expect(page).toContain('<html lang="es" data-theme="pond"');
     expect(page).toContain("<h1>Iniciar sesión</h1>");
-    expect(await generateMetadata()).toEqual({ title: "Asistente" });
+    expect(await generateMetadata()).toMatchObject({ title: "Asistente" });
   },
 );

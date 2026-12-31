@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
-import { readConfig } from "./lib/server/config";
+import { isInVercel, readApiUrl, readSupabaseConfig } from "./lib/server/config";
 
-readConfig();
+readSupabaseConfig();
+if (!isInVercel()) readApiUrl();
 
 const nextConfig: NextConfig = {
   agentRules: false,

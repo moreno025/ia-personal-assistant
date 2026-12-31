@@ -30,6 +30,10 @@ export const es = {
     },
   },
   signOut: "Cerrar sesión",
+  newVersion: {
+    notice: "Hay una versión nueva.",
+    update: "Actualizar",
+  },
   settings: {
     title: "Ajustes",
     close: "Cerrar",

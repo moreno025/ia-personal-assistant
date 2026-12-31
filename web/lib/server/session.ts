@@ -8,7 +8,7 @@ import {
 } from "@supabase/supabase-js";
 import type { NextRequest, NextResponse } from "next/server";
 
-import { readConfig } from "./config";
+import { readSupabaseConfig } from "./config";
 
 type Active = { status: "active"; accessToken: string };
 
@@ -42,7 +42,7 @@ async function askSupabase<T>(
   cookies: SessionCookies,
   ask: (auth: Auth) => Promise<T>,
 ): Promise<T | { status: "unavailable" }> {
-  const { supabaseUrl, supabasePublishableKey } = readConfig();
+  const { supabaseUrl, supabasePublishableKey } = readSupabaseConfig();
   const deadline = new AbortController();
   const client = createServerClient(supabaseUrl, supabasePublishableKey, {
     cookies: {
