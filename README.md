@@ -87,7 +87,7 @@ The response has one event per line. `text` is a piece of the reply, `discard` m
 | `SUPABASE_SECRET_KEY` | Yes | Secret key of the project (`sb_secret_...`). It ignores the access rules of the database: only for the API |
 | `USER_ID` | Yes | Id of the only user in Supabase, a UUID. Only their sessions are accepted, and only their data is used |
 
-To use the hosted database, change the last three. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds. Do not deploy the API yet: that is phase 1.7.
+To use the hosted database, change the last three. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds.
 
 ### Start the web app
 
@@ -108,7 +108,7 @@ Open <http://127.0.0.1:3000> and sign in with the invented user of the local dat
 
 | Variable | Required | Values |
 | --- | --- | --- |
-| `API_URL` | Yes | Address of the API. It must use HTTPS, except in the local machine |
+| `API_URL` | Yes, except in Vercel, which provides it | Address of the API. It must use HTTPS, except in the local machine |
 | `SUPABASE_URL` | Yes | The same address as in the API |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | Publishable key of the project (`sb_publishable_...`). With the secret one the web app does not start |
 
@@ -143,6 +143,44 @@ The structure only changes with files in `supabase/migrations/`. Create one, wri
 npx supabase@3.7.0 migration new NAME
 npx supabase@3.7.0 migration up
 ```
+
+### Publish the app
+
+The web app and the API are one Vercel project, described in `vercel.json`. Only the web app has a public address: it reaches the API through a private connection. Every change that reaches `main` is published on its own, and the other branches are not. Publish only from Git, never with `vercel deploy`, which could send local files.
+
+To create the project, in this order, so that the first version already has what it needs:
+
+1. Check the hosted database: every migration is applied, sign-up is disabled and the only account has a long password that is not used anywhere else.
+2. Create an empty project in Vercel, on the free plan, and keep its default protection, Standard Protection.
+3. Add these variables, only for Production:
+
+   | Variable | Used by | Value |
+   | --- | --- | --- |
+   | `APP_ENV` | API | `production`, which hides the interactive documentation |
+   | `ANTHROPIC_API_KEY` | API | A key only for this project, different from the local one |
+   | `CHAT_MODEL` | API | The same as in the local machine |
+   | `TIME_ZONE` | API | The same as in the local machine |
+   | `SUPABASE_URL` | API and web app | Address of the hosted project |
+   | `SUPABASE_SECRET_KEY` | API | Secret key of the hosted project |
+   | `USER_ID` | API | Id of the user in the hosted project |
+   | `SUPABASE_PUBLISHABLE_KEY` | Web app | Publishable key of the hosted project |
+
+   Do not add `API_URL`: Vercel provides it while the app runs. Changing a variable only affects the versions published later.
+4. Connect the GitHub repository. This publishes the first version.
+
+To publish a change, open a pull request, wait for its checks, apply its migrations to the hosted database, if it has any, and merge it. An open app says that there is a new version when the user returns to it.
+
+**Migrations:** they are applied before publishing, and going back to a previous version does not undo them. Each one must work with the published version and with the next one. To remove or rename something in use, first publish a version that no longer uses it, and remove it in a later one.
+
+**Going back:** if a version fails, use Instant Rollback in the Vercel dashboard. The free plan only returns to the previous version. After that, new changes in `main` are not published until a version is promoted by hand from the dashboard.
+
+To try both services together as Vercel runs them, stop the web app and the API, keep the database running and start:
+
+```bash
+vercel dev --local --listen 127.0.0.1:3000
+```
+
+Open <http://localhost:3000>, not `127.0.0.1`: with that address the page does not respond.
 
 ### Evaluate the assistant
 

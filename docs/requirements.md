@@ -55,7 +55,9 @@ The app is for personal use and is not open to the public. This applies from sta
 - Search engines do not index it (`noindex`).
 - It is not published in app stores and the link is not shared.
 
-**Second barrier:** enable Vercel Authentication with the "All Deployments" scope, also in production, so that only the user's Vercel account can enter. Calls from Supabase Cron (and later from the watch) need "Protection Bypass for Automation" with its secret. PWA installation and notifications must be tested with this protection enabled.
+**What is published:** only the web app has a public address. The API has none: the web app reaches it through a private connection of the hosting. Supabase Cron (1.8), and later the watch (4), will need a public path of their own, open only for them and protected with its own secret.
+
+**One login:** the login of the app is the only barrier in the main address, so the account needs a long password that is not used anywhere else. The addresses of each single version stay behind the login of Vercel.
 
 ## Functional requirements
 
@@ -92,16 +94,17 @@ The app is for personal use and is not open to the public. This applies from sta
 - **Cost:** free plans at first; record tokens per request and set a spending limit with the model provider.
 - **Portability:** the assistant logic does not depend on Vercel or the web, so that it can move to a Raspberry Pi.
 - **Mobile first:** installable PWA. On iPhone, push notifications require adding it to the home screen.
+- **New versions:** an open app says that there is a newer version and offers to update. It never reloads on its own.
 
 ## Architecture and stack
 
 *Diagram: all clients use the same assistant.*
 
-- Next.js PWA (mobile and desktop) ↔ FastAPI API: HTTPS
-- Watch or keychain (stage 4) → FastAPI API
+- Next.js PWA (mobile and desktop) ↔ FastAPI API: from the server of Next.js, through a private connection
+- Watch or keychain (stage 4) → FastAPI API, through a public path of its own
 - FastAPI API (domain, use cases and adapters) ↔ AI model, through its API
 - FastAPI API ↔ Supabase (data, Auth and Cron): data
-- Supabase → FastAPI API: cron
+- Supabase → FastAPI API: cron, through a public path of its own
 - Cron triggers the review and the API sends the push notification to the PWA.
 
 Stack:
@@ -204,7 +207,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.4 | Chat in Next.js with streaming | It is possible to converse from the browser |
 | 1.5 | Tasks and agenda dashboard, and `plan_day` | Tasks can be seen and edited; the plan is confirmed before saving |
 | 1.6 | Language of the assistant and of the interface, practice mode and casualness | They change on request and are kept; the interface can be used in English |
-| 1.7 | Deployment, PWA and Vercel protection | It installs on the phone, works with the PC off and is private |
+| 1.7 | Deployment, PWA and notice of a new version | It installs on the phone, works with the PC off and is private |
 | 1.8 | Nightly review, with its time in `settings`, which asks what to do with the overdue tasks: move, skip or delete | The review is saved at the chosen time |
 | 1.9 | Push notifications | The notification reaches the phone with the app closed |
 
