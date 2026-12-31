@@ -4,7 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { isRejection } from "@/lib/agenda/agenda";
 
-import { readConfig } from "./config";
+import { readApiUrl } from "./config";
 import { readSession, RequestCookies, signOut } from "./session";
 
 const HEADERS_DEADLINE_MS = 15_000;
@@ -17,11 +17,19 @@ export async function callApi(
   accessToken: string,
   { method, body }: ApiRequest = { method: "GET" },
 ): Promise<Response | null> {
+  let apiUrl: string;
+  try {
+    apiUrl = readApiUrl();
+  } catch (error) {
+    console.error(String(error));
+    return null;
+  }
+
   const deadline = new AbortController();
   // Only until the headers arrive: a reply can take longer to be written.
   const timer = setTimeout(() => deadline.abort(), HEADERS_DEADLINE_MS);
   try {
-    return await fetch(`${readConfig().apiUrl}${path}`, {
+    return await fetch(`${apiUrl}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -108,7 +116,9 @@ async function readRejection(response: Response): Promise<string | null> {
 
 function comesFromTheApp(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
+  // Behind a proxy, Host is internal. A page of another site cannot send this header.
+  const host =
+    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   return (
     origin !== null && URL.canParse(origin) && new URL(origin).host === host
   );
