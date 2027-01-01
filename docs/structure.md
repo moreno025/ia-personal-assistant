@@ -25,12 +25,14 @@ One line per important folder and file. Updated when closing each phase.
 | `api/domain/day_plan.py` | What the plan of a day is and the rules of its schedule |
 | `api/domain/settings.py` | What the settings of the assistant are, how they change and when there are corrections |
 | `api/domain/review.py` | When the review of a day is due, what it contains and its reasons |
+| `api/domain/device.py` | What a device with notifications is, and the push services that are accepted |
 | `api/application/` | Use cases and ports |
 | `api/application/model.py` | Port of the model and the types it shares with the chat and the tools |
 | `api/application/chat.py` | Chat use case: instructions of the assistant, loop of tools and limits |
 | `api/application/conversation.py` | How the stored messages are given to the model, with their dates |
 | `api/application/nightly_review.py` | Use case that saves the review of the day and writes its message |
 | `api/application/reviews.py` | Port that stores the reviews, and the use case that adds a reason |
+| `api/application/notifications.py` | Use case of the notifications: devices, test and notice of the review, with its ports |
 | `api/application/access.py` | Who can enter, and the port that identifies the owner of a session |
 | `api/application/history.py` | Port that stores the messages of the conversation |
 | `api/application/storage.py` | Error shared by the ports that store data |
@@ -48,18 +50,22 @@ One line per important folder and file. Updated when closing each phase.
 | `api/adapters/inbound/http.py` | Creates the FastAPI application, with the endpoints of the chat |
 | `api/adapters/inbound/http_tasks.py` | Endpoints that read and change the tasks |
 | `api/adapters/inbound/http_settings.py` | Endpoints that read and change the settings |
+| `api/adapters/inbound/http_push.py` | Endpoints that register, remove and test a device |
 | `api/adapters/outbound/` | What the application calls: Supabase, model, push, voice |
 | `api/adapters/outbound/anthropic_model.py` | Calls the models of Anthropic; the only file that knows its SDK |
+| `api/adapters/outbound/web_push.py` | Encrypts, signs and sends a notification to the push service of a browser |
 | `api/adapters/outbound/memory_tasks.py` | Keeps the tasks in memory, for the tests and evals |
 | `api/adapters/outbound/memory_history.py` | Keeps the messages in memory, for the tests and evals |
 | `api/adapters/outbound/memory_settings.py` | Keeps the settings in memory, for the tests and evals |
 | `api/adapters/outbound/memory_reviews.py` | Keeps the reviews in memory, for the tests and evals |
+| `api/adapters/outbound/memory_subscriptions.py` | Keeps the devices in memory, for the tests |
 | `api/adapters/outbound/supabase_client.py` | Connection with Supabase and its errors, shared by its adapters |
 | `api/adapters/outbound/supabase_sessions.py` | Checks the tokens of Supabase with its public keys |
 | `api/adapters/outbound/supabase_tasks.py` | Stores the tasks in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_history.py` | Stores the messages in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_settings.py` | Stores the settings in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_reviews.py` | Stores the reviews in Supabase, always filtered by the user |
+| `api/adapters/outbound/supabase_subscriptions.py` | Stores the devices in Supabase, always filtered by the user |
 | `api/evals/cases.py` | Example phrases and the expected result of each one |
 | `api/evals/run.py` | Runs the evals with the real model, which costs money |
 | `api/tests/conftest.py` | Invented users and sessions for the tests that use the local database |
@@ -76,15 +82,18 @@ One line per important folder and file. Updated when closing each phase.
 | `web/app/api/agenda/route.ts` | Returns the tasks of a day and the overdue ones |
 | `web/app/api/tasks/` | Creates, changes and deletes tasks |
 | `web/app/api/settings/route.ts` | Returns and changes the settings of the assistant |
+| `web/app/api/push/` | Gives the public key, and registers, removes and tests this device |
 | `web/app/api/version/route.ts` | Returns the identifier of the published version, without a session |
 | `web/app/manifest.webmanifest/route.ts` | Name, colors and icons of the installed app |
 | `web/public/icons/` | Icon of the app: `icon.svg` is the drawing and the others are its copies |
+| `web/public/sw.js` | Service worker: shows the notifications with the app closed, and opens it when one is pressed |
 | `web/components/` | Parts of the screens: landscape, day with its tasks and form, conversation, card of a plan, settings panel, notice of a new version |
 | `web/components/texts.tsx` | Gives the components the texts in the language of the interface |
 | `web/lib/server/` | Configuration, session and calls to the API; never reaches the browser |
 | `web/lib/chat/` | Reading of the stream, state of the conversation and retries, without React |
 | `web/lib/agenda/` | State of the day, dates, form and requests of the tasks, without React |
 | `web/lib/settings/` | State and requests of the settings of the assistant, without React |
+| `web/lib/push/` | Turns the notifications on and off in this browser, without React |
 | `web/lib/texts/` | Every text of the interface, in Spanish (`es.ts`) and English (`en.ts`) |
 | `web/lib/language.ts` | The languages of the interface and the cookie that remembers the choice |
 | `web/lib/theme.ts` | The two themes and the cookie that remembers the choice |
@@ -92,6 +101,7 @@ One line per important folder and file. Updated when closing each phase.
 | `web/lib/greeting.ts` | Greeting for each time of the day |
 | `web/lib/tree.ts` | Draws the branches of the cherry tree, always the same ones |
 | `web/deployment.test.ts` | Fails if `vercel.json` makes the API public, or changes the region or the published branch |
+| `web/service-worker.test.ts` | Runs `sw.js` in a simulated browser |
 | `web/**/*.test.ts(x)` | Tests of the web app, next to the code that they check |
 | `scripts/check.py` | Single command for format, lint, types and tests of the API and the web app; with `--database`, also the local database |
 | `supabase/config.jsonc` | Configuration of the local database |

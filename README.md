@@ -56,6 +56,14 @@ The chat uses the API of Anthropic, which is a paid service. In the [Claude Cons
 
 Write the secret key that `npx supabase@3.7.0 status` shows (`sb_secret_...`) in `SUPABASE_SECRET_KEY`. The other values of the database in the example are already those of the local one.
 
+The notifications need a pair of keys, which are free and need no account. Create it in your own terminal:
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+Write only the private one in `VAPID_PRIVATE_KEY`: the API calculates the public one. In `VAPID_CONTACT`, write how the push services can contact you.
+
 Start the API. It restarts when the code changes:
 
 ```bash
@@ -86,6 +94,8 @@ The response has one event per line. `text` is a piece of the reply, `discard` m
 | `SUPABASE_URL` | Yes | Address of the Supabase project. It must use HTTPS, except in the local machine, where it must be `127.0.0.1` and not `localhost`: it is compared with the issuer of the tokens |
 | `SUPABASE_SECRET_KEY` | Yes | Secret key of the project (`sb_secret_...`). It ignores the access rules of the database: only for the API |
 | `USER_ID` | Yes | Id of the only user in Supabase, a UUID. Only their sessions are accepted, and only their data is used |
+| `VAPID_PRIVATE_KEY` | Yes | Secret key that signs the notifications, of 43 characters. Changing it turns them off in every device |
+| `VAPID_CONTACT` | Yes | Address for the push services: `mailto:` and an email, or `https://` and a domain without a path or a final `/` |
 
 The nightly review saves what was done and what was not, and the assistant writes a message about it. In Vercel it starts on its own. To try it in the local machine, with the time of today that you choose, which must not be before the one in the settings:
 
@@ -93,9 +103,9 @@ The nightly review saves what was done and what was not, and the assistant write
 uv run --directory api python cron.py 22:30
 ```
 
-It uses the real model, and only does something once per day.
+It uses the real model, and only writes one message per day. Then it notifies the devices that have the notifications on, once each.
 
-To use the hosted database, change the last three. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds.
+To use the hosted database, change `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `USER_ID`. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds.
 
 ### Start the web app
 
@@ -113,6 +123,8 @@ npm run dev --prefix web
 ```
 
 Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. "Ajustes" opens the settings: the theme and the language of the app, and the language, practice mode, level, tone and time of the nightly review of the assistant, which can also be changed by talking to it.
+
+"Ajustes" also turns the notifications of the nightly review on in that browser, and sends a test. On the iPhone they need iOS 16.4 or later and the app added to the home screen, so they can only be tried in the published app. Brave blocks them until the push service of Google is allowed in its privacy settings.
 
 | Variable | Required | Values |
 | --- | --- | --- |
@@ -171,6 +183,8 @@ To create the project, in this order, so that the first version already has what
    | `SUPABASE_URL` | API and web app | Address of the hosted project |
    | `SUPABASE_SECRET_KEY` | API | Secret key of the hosted project |
    | `USER_ID` | API | Id of the user in the hosted project |
+   | `VAPID_PRIVATE_KEY` | API | The private key of another pair, only for this project. Keep it in a password manager |
+   | `VAPID_CONTACT` | API | The same as in the local machine |
    | `SUPABASE_PUBLISHABLE_KEY` | Web app | Publishable key of the hosted project |
 
    Do not add `API_URL`: Vercel provides it while the app runs. Changing a variable only affects the versions published later.
@@ -178,7 +192,7 @@ To create the project, in this order, so that the first version already has what
 
 To publish a change, open a pull request, wait for its checks, apply its migrations to the hosted database, if it has any, and merge it. An open app says that there is a new version when the user returns to it.
 
-**Nightly review:** Vercel starts `api/cron.py` every 15 minutes from 18:00 to 23:45, and the API decides whether the time in the settings has arrived. `vercel schedules list` shows it, and `vercel schedules executions list nightly.review --since 1d` shows its runs. It does not need any other variable.
+**Nightly review:** Vercel starts `api/cron.py` every 15 minutes from 18:00 to 23:45, and the API decides whether the time in the settings has arrived. `vercel schedules list` shows it, and `vercel schedules executions list nightly.review --since 1d` shows its runs. It does not need any other variable. A run also fails if a notification does not leave, and the next one tries again when it is certain that it did not.
 
 **Migrations:** they are applied before publishing, and going back to a previous version does not undo them. Each one must work with the published version and with the next one. To remove or rename something in use, first publish a version that no longer uses it, and remove it in a later one.
 

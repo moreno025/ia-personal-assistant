@@ -33,9 +33,9 @@ The user runs every step marked with (user): keys, Vercel, merges and every comm
 
 ## 5. Final check
 
-- [ ] 5.1 Run the check command with `--database`, the build and `openspec validate --all --strict`; verify that everything passes
-- [ ] 5.2 Update `README.md`, `docs/structure.md` and the open problems of `PROGRESS.md`; verify that every path exists
-- [ ] 5.3 (user) With the local app on the desktop, turn the notifications on, send a test and run `cron.py` with a chosen time and the app closed; verify that one notification arrives, that running it again sends none, and that pressing it shows the review
+- [x] 5.1 Run the check command with `--database`, the build and `openspec validate --all --strict`; verify that everything passes
+- [x] 5.2 Update `README.md`, `docs/structure.md` and the open problems of `PROGRESS.md`; verify that every path exists
+- [x] 5.3 (user) With the local app on the desktop, turn the notifications on, send a test and run `cron.py` with a chosen time and the app closed; verify that one notification arrives, that running it again sends none, and that pressing it shows the review
 - [ ] 5.4 Check the panel in the browser at 390 and 1440 pixels, in both themes and both languages; verify that nothing is cut off
 - [ ] 5.5 (user) Apply the migration to the hosted database, create the pair of keys of production and add both variables to Vercel; verify that the published app still works
 - [ ] 5.6 With the permission of the user, push and open the pull request; verify that both checks pass, and the user merges it
