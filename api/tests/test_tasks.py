@@ -172,6 +172,80 @@ def test_completed_task_stays_done_when_completed_again() -> None:
     assert found.status is TaskStatus.DONE
 
 
+class Clock:
+    """A clock that only advances when it is told to."""
+
+    def __init__(self) -> None:
+        self.time = dt.datetime(2030, 1, 14, 18, 0, tzinfo=MADRID)
+
+    def __call__(self) -> dt.datetime:
+        return self.time
+
+    def advance_a_day(self) -> dt.datetime:
+        self.time += dt.timedelta(days=1)
+        return self.time
+
+
+@pytest.mark.parametrize("action", ["complete", "skip"])
+def test_closing_twice_keeps_the_first_instant(action: str) -> None:
+    clock = Clock()
+    tasks = Tasks(MemoryTasks(), clock)
+    task = tasks.create("Dentista", TOMORROW)
+    monday = clock.time
+
+    first = getattr(tasks, action)(task.id)
+    clock.advance_a_day()
+
+    assert first.closed_at == monday
+    assert getattr(tasks, action)(task.id) == first
+    assert tasks.find(task.id) == first
+
+
+def test_completing_a_skipped_task_replaces_its_instant() -> None:
+    clock = Clock()
+    tasks = Tasks(MemoryTasks(), clock)
+    task = tasks.create("Dentista", TOMORROW)
+    tasks.skip(task.id)
+
+    tuesday = clock.advance_a_day()
+
+    assert tasks.complete(task.id).closed_at == tuesday
+
+
+def test_pending_task_has_no_instant_even_after_being_closed() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TODAY)
+    assert task.closed_at is None
+
+    tasks.complete(task.id)
+    tasks.reopen(task.id)
+
+    assert tasks.find(task.id) == task
+
+
+def test_task_closed_before_keeping_the_instant_stays_without_it() -> None:
+    old = Task("1", "Dentista", YESTERDAY, status=TaskStatus.DONE)
+    tasks = with_stored(old)
+
+    assert tasks.complete("1") == old
+    assert tasks.find("1") == old
+
+
+def test_deleted_task_does_not_exist_and_can_be_created_again() -> None:
+    tasks = create_tasks()
+    task = tasks.create("Dentista", TOMORROW, dt.time(10))
+    tasks.delete(task.id)
+
+    for action in (tasks.find, tasks.complete, tasks.skip, tasks.reopen, tasks.delete):
+        with pytest.raises(TaskNotFoundError):
+            action(task.id)
+    with pytest.raises(TaskNotFoundError):
+        tasks.edit(task.id, {"title": "Otra"})
+    again = tasks.create("Dentista", TOMORROW, dt.time(10))
+
+    assert tasks.agenda(TODAY, TOMORROW) == [again]
+
+
 def test_unknown_task_is_not_moved_or_completed() -> None:
     tasks = create_tasks()
 

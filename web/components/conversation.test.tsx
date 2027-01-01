@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -10,6 +10,7 @@ import {
   noConnection,
   openReply,
   PLAN,
+  reviewMessage,
   status,
   stored,
 } from "@/lib/chat/fake-api";
@@ -340,4 +341,72 @@ test("the focus is not lost when the pressed button disappears", async () => {
   expect(document.activeElement).toBe(
     screen.getByRole("region", { name: chat.title }),
   );
+});
+
+const comeBack = () =>
+  act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+const evening = exchange("Hola", "Buenas", 0);
+const night = [...evening, reviewMessage("¿Y el banco?", 30)];
+
+test("returning shows the review and keeps the text that is not sent", async () => {
+  await open({ messages: [stored(...evening), stored(...night)] });
+  await user.type(field(), "A medias");
+  await comeBack();
+  await waitFor(() => expect(shown()).toEqual(["Hola", "Buenas", "¿Y el banco?"]));
+  expect(field().value).toBe("A medias");
+  expect(
+    screen.getAllByRole("status").some((s) => s.textContent === "¿Y el banco?"),
+  ).toBe(true);
+});
+
+test("returning does not interrupt or repeat a reply", async () => {
+  const reply = openReply();
+  const api = await open({
+    messages: [stored(...evening), stored(...night)],
+    chat: [reply.answer],
+  });
+  await send("Compra pan");
+  reply.send({ type: "text", text: "Guar" });
+  await screen.findByText("Guar");
+  await comeBack();
+  reply.send({ type: "text", text: "dado" });
+  await screen.findByText("Guardado");
+  expect(shown()).toEqual(["Hola", "Buenas", "Compra pan", "Guardado"]);
+  expect(api.sent).toEqual(["Compra pan"]);
+});
+
+test("returning keeps a failed message and its button", async () => {
+  const api = await open({
+    messages: [stored(...evening), stored(...night)],
+    chat: [status(503)],
+  });
+  await send("Compra pan");
+  await screen.findByRole("button", { name: chat.retry });
+  await comeBack();
+  await waitFor(() =>
+    expect(api.calls.filter((path) => path === "/api/messages")).toHaveLength(2),
+  );
+  expect(shown()).toEqual(["Hola", "Buenas", "Compra pan"]);
+  expect(button(chat.retry)).toBeDefined();
+});
+
+test.each([noConnection, status(503), status(401)])(
+  "messages that cannot be read when returning change nothing",
+  async (answer) => {
+    const api = await open({ messages: [stored(...evening), answer] });
+    await comeBack();
+    await waitFor(() => expect(api.calls).toHaveLength(2));
+    expect(shown()).toEqual(["Hola", "Buenas"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  },
+);
+
+test("a hidden page does not read the messages", async () => {
+  const api = await open({ messages: [stored(...evening)] });
+  const visibility = vi
+    .spyOn(document, "visibilityState", "get")
+    .mockReturnValue("hidden");
+  await comeBack();
+  visibility.mockRestore();
+  expect(api.calls).toHaveLength(1);
 });

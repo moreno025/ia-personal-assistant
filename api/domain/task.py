@@ -42,6 +42,7 @@ class Task:
     """Something to do on a day or, with `whole_week`, on any day of a week.
 
     Dates and times are those of the user. The date of a week is its Monday.
+    `closed_at` is the instant at which it was done or skipped, if it is known.
     """
 
     id: str
@@ -52,6 +53,7 @@ class Task:
     whole_week: bool = False
     status: TaskStatus = TaskStatus.PENDING
     times_postponed: int = 0
+    closed_at: dt.datetime | None = None
 
     def __post_init__(self) -> None:
         # A frozen dataclass does not allow self.title = ...

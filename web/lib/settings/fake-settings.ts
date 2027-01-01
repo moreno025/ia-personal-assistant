@@ -13,6 +13,7 @@ export function fakeSettings(initial: Partial<AssistantSettings> = {}) {
       practice: false,
       levels: {},
       casualness: "buddy",
+      review_time: "22:30",
       ...initial,
     } as AssistantSettings,
     changes: [] as SettingsChange[],

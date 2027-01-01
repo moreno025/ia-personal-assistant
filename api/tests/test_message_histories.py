@@ -72,6 +72,34 @@ def test_only_the_last_messages_are_returned_from_oldest_to_newest(
     assert [m.text for m in history.recent(4)] == ["P1", "R1", "P2", "R2"]
 
 
+def review(text: str, day: int = 15) -> StoredMessage:
+    return StoredMessage(
+        "assistant", text, NOW, 900, 60, review_date=dt.date(2030, 1, day)
+    )
+
+
+def test_only_the_first_message_of_the_review_of_a_day_is_kept(
+    history: MessageHistory,
+) -> None:
+    history.add(question(), answer())
+    assert not history.has_review(dt.date(2030, 1, 15))
+
+    history.add_review(review("Primera"))
+    history.add_review(review("Repetida"))
+
+    assert history.has_review(dt.date(2030, 1, 15))
+    assert not history.has_review(dt.date(2030, 1, 16))
+    assert history.recent(20) == [question(), answer(), review("Primera")]
+
+
+def test_each_day_has_its_own_review(history: MessageHistory) -> None:
+    history.add_review(review("Martes"))
+    history.add(question(), answer())
+    history.add_review(review("Miércoles", 16))
+
+    assert [m.text for m in history.recent(2)] == ["¿La borro?", "Miércoles"]
+
+
 @pytest.mark.database
 def test_each_user_has_a_conversation_and_instants_are_in_utc(
     supabase: SyncPostgrestClient, new_user: Callable[[], UUID]
@@ -79,7 +107,11 @@ def test_each_user_has_a_conversation_and_instants_are_in_utc(
     owner = SupabaseHistory(supabase, new_user())
     owner.add(question(), answer())
 
-    assert SupabaseHistory(supabase, new_user()).recent(20) == []
+    owner.add_review(review("Martes"))
+
+    other = SupabaseHistory(supabase, new_user())
+    assert other.recent(20) == []
+    assert not other.has_review(dt.date(2030, 1, 15))
     saved = owner.recent(1)[0].created_at
     assert saved.utcoffset() == dt.timedelta(0)
     assert saved.hour == 23

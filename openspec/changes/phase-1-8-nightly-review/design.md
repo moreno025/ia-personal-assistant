@@ -56,7 +56,7 @@ Alternative: a schedule at the exact time of the user, changed at runtime. The f
 
 ### 2. A second entry point
 
-`api/cron.py` has the function with `@schedule`. It imports the use case from `main.py`, where everything is already connected, and only calls it. It is the only file that imports `vercel.schedules`, and `test_architecture.py` forbids that package in `application/`.
+`api/cron.py` has the function with `@schedule`. It imports the use case from `main.py`, where everything is already connected, and only calls it. The import is inside the function: Vercel imports `cron.py` to build the app, and `main.py` reads the configuration when it is imported, so a missing variable would stop the whole deployment instead of one run. It is the only file that imports `vercel.schedules`, and `test_architecture.py` forbids that package in `application/`.
 
 ```json
 "schedules": {
@@ -77,6 +77,8 @@ To try it on the computer, `python cron.py 22:30` runs the review as if it were 
 ### 3. Prove the clock first
 
 What is not documented could invalidate decisions 1 and 2. Before anything else, a schedule is published that only creates the configuration, reads the settings from the database and logs whether each step worked, without values. If it fails, the work stops, and this change is updated for Supabase Cron with the user. Decisions 1 and 4 to 9 would stay the same.
+
+Result on January 1, 2027: the schedule works next to the two services, in Dublin and with the time zone of Madrid. Started by hand, it receives the variables of the project and reads the settings from the database in 1.5 seconds.
 
 ### 4. The review is a photograph
 
@@ -116,6 +118,8 @@ The message is one request without tools, with its own short instructions, the l
 It also receives the messages of today, so that it does not joke about a hard day. `describe_settings` is divided so that the rules of the corrections are not included.
 
 Alternative: a fixed text. It cannot fail and is free, but it needs four languages and three tones, and would sound the same every night.
+
+Results of the evals on January 1, 2027: the four new cases passed 3 of 3 times each, and then all of them 30 of 30 in one run. That run used 372,771 input tokens (348,607 read from the cache and 23,976 written to it) and 7,027 output tokens, about 0.20 USD with the prices of December 2026. The message of a review used about 620 input tokens and 170 output tokens, less than 0.01 USD.
 
 ### 8. Reasons
 

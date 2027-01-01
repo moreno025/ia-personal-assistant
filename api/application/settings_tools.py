@@ -5,12 +5,12 @@ from typing import Any
 from pydantic import Field
 
 from application.settings_text import LANGUAGES, describe_settings
-from application.tool_base import Tool, ToolContext
+from application.tool_base import HourAndMinute, Tool, ToolContext
 from domain.settings import Casualness, Language, Level, SettingsChange
 
 
 class ChangeSettings(Tool):
-    """Change how you talk to the user from now on: language, practice or tone.
+    """Change from now on how you talk to the user, or the time of the nightly review.
 
     Use it only when the user asks for a lasting change, such as "from now on", "talk
     to me in English", "I want to practice French" or "be more formal". A translation,
@@ -36,6 +36,11 @@ class ChangeSettings(Tool):
         description="formal, buddy (relaxed) or unfiltered (blunt, can swear). Null "
         "to keep it"
     )
+    review_time: HourAndMinute | None = Field(
+        description="Time of the nightly review as HH:MM, 24 hours: any quarter of an "
+        "hour from 18:00 to 23:00. If the user asks for another time, do not choose "
+        "one for them: say which ones are possible. Null to keep it"
+    )
 
     def run(self, context: ToolContext) -> dict[str, Any]:
         change = SettingsChange()
@@ -47,6 +52,8 @@ class ChangeSettings(Tool):
             change["level"] = self.level
         if self.casualness is not None:
             change["casualness"] = self.casualness
+        if self.review_time is not None:
+            change["review_time"] = self.review_time
         settings = context.preferences.change(change)
         result = {
             "saved": True,

@@ -253,6 +253,7 @@ def test_log_has_nothing_private_when_changing_tasks(
         "whole_week": False,
         "status": "pending",
         "times_postponed": 0,
+        "closed_at": None,
     }
 
     def handler(request: httpx.Request) -> httpx.Response:

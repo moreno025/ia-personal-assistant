@@ -12,7 +12,13 @@ from application.settings import Preferences
 from application.storage import StorageUnavailableError
 from domain.settings import AssistantSettings, Language, Level
 
-DEFAULT = {"language": "es", "practice": False, "levels": {}, "casualness": "buddy"}
+DEFAULT = {
+    "language": "es",
+    "practice": False,
+    "levels": {},
+    "casualness": "buddy",
+    "review_time": "22:30",
+}
 
 
 class BrokenSettings(MemorySettings):
@@ -50,7 +56,16 @@ def test_only_what_is_sent_changes(client: TestClient) -> None:
         "practice": True,
         "levels": {"en": "B1"},
         "casualness": "formal",
+        "review_time": "22:30",
     }
+    assert (response.status_code, response.json()) == (200, expected)
+    assert client.get("/settings").json() == expected
+
+
+def test_time_of_the_review_changes_alone(client: TestClient) -> None:
+    response = client.patch("/settings", json={"review_time": "21:00"})
+
+    expected = DEFAULT | {"review_time": "21:00"}
     assert (response.status_code, response.json()) == (200, expected)
     assert client.get("/settings").json() == expected
 
@@ -65,6 +80,12 @@ def test_only_what_is_sent_changes(client: TestClient) -> None:
         {"casualness": "formal", "theme": "snow"},
         {"language": None},
         {"practice": None},
+        {"review_time": "17:45"},
+        {"review_time": "23:15"},
+        {"review_time": "21:10"},
+        {"review_time": "21:00:00"},
+        {"review_time": None},
+        {"casualness": "formal", "review_time": "00:00"},
     ],
 )
 def test_invalid_change_is_rejected_completely(

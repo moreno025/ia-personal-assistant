@@ -7,11 +7,14 @@ from adapters.inbound.http import create_app
 from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.supabase_client import create_supabase_client
 from adapters.outbound.supabase_history import SupabaseHistory
+from adapters.outbound.supabase_reviews import SupabaseReviews
 from adapters.outbound.supabase_sessions import SupabaseSessions
 from adapters.outbound.supabase_settings import SupabaseSettings
 from adapters.outbound.supabase_tasks import SupabaseTasks
 from application.access import Access
 from application.chat import Chat
+from application.nightly_review import NightlyReview
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.tasks import Tasks
 from application.tools import AssistantTools
@@ -55,9 +58,12 @@ supabase = create_supabase_client(
 tasks = Tasks(SupabaseTasks(supabase, settings.user_id), now)
 preferences = Preferences(SupabaseSettings(supabase, settings.user_id))
 history = SupabaseHistory(supabase, settings.user_id)
+reviews = SupabaseReviews(supabase, settings.user_id)
+tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, now))
+nightly_review = NightlyReview(model, tasks, preferences, reviews, history)
 app = create_app(
     docs_enabled=settings.app_env == "development",
-    chat=Chat(model, AssistantTools(tasks, preferences), preferences, history, now),
+    chat=Chat(model, tools, preferences, history, now),
     access=Access(SupabaseSessions(settings.supabase_url), settings.user_id),
     tasks=tasks,
     preferences=preferences,

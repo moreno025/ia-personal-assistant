@@ -30,8 +30,11 @@ class TaskRepository(Protocol):
         """Return the task, or None if it does not exist."""
         ...
 
-    def delete(self, task_id: str) -> None:
-        """Delete the task, if it exists."""
+    def delete(self, task_id: str, at: dt.datetime) -> None:
+        """Hide the task from every read, if it exists, and keep when it happened.
+
+        Saving it later must not bring it back.
+        """
         ...
 
     def between(self, start: dt.date, end: dt.date) -> list[Task]:
@@ -40,6 +43,10 @@ class TaskRepository(Protocol):
 
     def pending_before(self, day: dt.date) -> list[Task]:
         """Return the pending tasks whose last day is before that one, in any order."""
+        ...
+
+    def completed_between(self, start: dt.datetime, end: dt.datetime) -> list[Task]:
+        """Return the tasks done from `start` and before `end`, in any order."""
         ...
 
 
@@ -129,7 +136,21 @@ class Tasks:
 
     def overdue(self) -> list[Task]:
         """Return the pending tasks whose day or week has passed, oldest first."""
-        return self._overdue_on(self._now().date())
+        return self.overdue_on(self._now().date())
+
+    def overdue_on(self, day: dt.date) -> list[Task]:
+        """Return the pending tasks that were already late that day, oldest first."""
+        return sorted(self._repository.pending_before(day), key=_overdue_order)
+
+    def completed_on(self, day: dt.date) -> list[Task]:
+        """Return the tasks that were done that day, whatever their date is."""
+        zone = self._now().tzinfo
+        start = dt.datetime.combine(day, dt.time.min, zone)
+        end = dt.datetime.combine(day + dt.timedelta(days=1), dt.time.min, zone)
+        return sorted(
+            self._repository.completed_between(start, end),
+            key=lambda task: task.closed_at or start,
+        )
 
     def overview(
         self, start: dt.date | None = None, end: dt.date | None = None
@@ -137,7 +158,7 @@ class Tasks:
         """Return the agenda of some days, or of today, and the overdue tasks."""
         today = self._now().date()
         return Overview(
-            today, self.agenda(start or today, end or today), self._overdue_on(today)
+            today, self.agenda(start or today, end or today), self.overdue_on(today)
         )
 
     def move(
@@ -199,9 +220,7 @@ class Tasks:
 
     def complete(self, task_id: str) -> Task:
         """Mark a task as done, or raise TaskNotFoundError."""
-        done = replace(self.find(task_id), status=TaskStatus.DONE)
-        self._repository.save(done)
-        return done
+        return self._close(self.find(task_id), TaskStatus.DONE)
 
     def skip(self, task_id: str) -> Task:
         """Mark a task as not done and not pending anymore, but keep it.
@@ -211,20 +230,18 @@ class Tasks:
         task = self.find(task_id)
         if task.status is TaskStatus.DONE:
             raise _not_pending(task)
-        skipped = replace(task, status=TaskStatus.SKIPPED)
-        self._repository.save(skipped)
-        return skipped
+        return self._close(task, TaskStatus.SKIPPED)
 
     def reopen(self, task_id: str) -> Task:
         """Set a task back to pending, or raise TaskNotFoundError."""
-        pending = replace(self.find(task_id), status=TaskStatus.PENDING)
+        pending = replace(self.find(task_id), status=TaskStatus.PENDING, closed_at=None)
         self._repository.save(pending)
         return pending
 
     def delete(self, task_id: str) -> Task:
-        """Delete a task permanently and return it, or raise TaskNotFoundError."""
+        """Delete a task and return it, or raise TaskNotFoundError."""
         task = self.find(task_id)
-        self._repository.delete(task_id)
+        self._repository.delete(task_id, self._now())
         return task
 
     def find(self, task_id: str) -> Task:
@@ -234,14 +251,18 @@ class Tasks:
             raise TaskNotFoundError("There is no task with that id")
         return task
 
+    def _close(self, task: Task, status: TaskStatus) -> Task:
+        if task.status is status:
+            return task
+        closed = replace(task, status=status, closed_at=self._now())
+        self._repository.save(closed)
+        return closed
+
     def _find_pending(self, task_id: str) -> Task:
         task = self.find(task_id)
         if task.status is not TaskStatus.PENDING:
             raise _not_pending(task)
         return task
-
-    def _overdue_on(self, today: dt.date) -> list[Task]:
-        return sorted(self._repository.pending_before(today), key=_overdue_order)
 
     def _save_change(self, before: Task, after: Task) -> Task:
         if after.last_day > before.last_day:

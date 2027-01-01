@@ -1,5 +1,6 @@
 """Test that every place that stores the settings behaves in the same way."""
 
+import datetime as dt
 from collections.abc import Callable
 from dataclasses import replace
 from uuid import UUID
@@ -17,6 +18,7 @@ SETTINGS = AssistantSettings(
     True,
     {Language.ENGLISH: Level.B2, Language.FRENCH: Level.A1},
     Casualness.UNFILTERED,
+    dt.time(18, 15),
 )
 
 

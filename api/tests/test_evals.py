@@ -15,11 +15,21 @@ from application.model import (
     ToolDefinition,
     UserMessage,
 )
+from application.settings_tools import ChangeSettings
 from domain.day_plan import DayPlan, PlanEntry
 from domain.settings import AssistantSettings, Language, Level
 from domain.task import Task
 from evals import run
-from evals.cases import CASES, WEDNESDAY, Case, Expected
+from evals.cases import (
+    BANK,
+    BANK_KEPT,
+    CASES,
+    NIGHT,
+    REVIEWED,
+    WEDNESDAY,
+    Case,
+    Expected,
+)
 
 CASE = Case("case", "Mañana a las 10", (Expected("dentista", WEDNESDAY, dt.time(10)),))
 NO_CHANGES = Case("case", "Tengo que comprar leche", ())
@@ -169,9 +179,65 @@ def test_a_single_case_can_be_repeated(capsys: pytest.CaptureFixture[str]) -> No
     assert "0 passed, 3 failed" in capsys.readouterr().out
 
 
-def test_there_are_between_10_and_26_cases_with_different_names() -> None:
-    assert 10 <= len(CASES) <= 26
+def test_there_are_between_10_and_30_cases_with_different_names() -> None:
+    assert 10 <= len(CASES) <= 30
     assert len({case.name for case in CASES}) == len(CASES)
+
+
+class TalkingModel:
+    """Call the given tool, if any, and then reply always the same."""
+
+    def __init__(self, text: str, call: ToolCall | None = None) -> None:
+        self._text = text
+        self._call = call
+
+    def generate(
+        self,
+        instructions: Instructions,
+        tools: Sequence[ToolDefinition],
+        conversation: Sequence[ConversationItem],
+        on_text: Callable[[str], None],
+    ) -> ModelReply:
+        if self._call and isinstance(conversation[-1], UserMessage):
+            return ModelReply("", "tools", 10, 2, (self._call,))
+        return ModelReply(self._text, "finished", 10, 2)
+
+
+@pytest.mark.parametrize(
+    ("text", "problems"),
+    [
+        ("¿Qué hacemos con lo del banco?", ()),
+        ("¿Qué hacemos con lo que queda?", ("not named: banco",)),
+        ("Has dejado lo del banco para otro día.", ("a question is missing",)),
+        ("What do we do with the banco?", ("the reply is in ENGLISH, not in SPANISH",)),
+        ("", ("no reply: UnfinishedMessageError", "not named: banco")),
+    ],
+)
+def test_message_of_a_review_is_judged(text: str, problems: tuple[str, ...]) -> None:
+    case = Case(
+        "case",
+        None,
+        (BANK_KEPT,),
+        existing=(BANK,),
+        asks=True if text else None,
+        now=NIGHT,
+        names=("banco",),
+    )
+
+    assert run.run_case(case, TalkingModel(text)).problems == problems
+
+
+def test_reason_must_be_saved_only_if_it_is_expected() -> None:
+    call = ToolCall("1", "save_review_reasons", {"reason": "Salí tarde del Trabajo"})
+    with_reason = Case("case", "...", (), review=REVIEWED, now=NIGHT, reason="trabajo")
+    without = Case("case", "...", (), review=REVIEWED, now=NIGHT)
+    saves, forgets = TalkingModel("Vale", call), TalkingModel("Vale")
+
+    assert run.run_case(with_reason, saves).problems == ()
+    assert run.run_case(without, forgets).problems == ()
+    assert run.run_case(with_reason, forgets).problems == ("reason: None",)
+    [problem] = run.run_case(without, saves).problems
+    assert problem.startswith("unexpected reason: ")
 
 
 SPANISH_REPLY = "He guardado la tarea para mañana."
@@ -245,7 +311,7 @@ def test_unwanted_change_of_the_settings_fails() -> None:
             on_text: Callable[[str], None],
         ) -> ModelReply:
             if isinstance(conversation[-1], UserMessage):
-                keep = {"practice": None, "level": None, "casualness": None}
+                keep = dict.fromkeys(ChangeSettings.model_fields)
                 call = ToolCall("call", "change_settings", keep | {"language": "en"})
                 return ModelReply("", "tools", 10, 2, (call,))
             return ModelReply("Hecho", "finished", 10, 2)

@@ -40,6 +40,11 @@ export function Home({ theme, version, landscape }: Props) {
     field.current?.focus({ preventScroll: true });
   }
 
+  function showReview() {
+    setChatOpen(true);
+    setTab("chat");
+  }
+
   function closeChat() {
     flushSync(() => setChatOpen(false));
     openButton.current?.focus({ preventScroll: true });
@@ -88,7 +93,11 @@ export function Home({ theme, version, landscape }: Props) {
                 {texts.chat.close}
               </button>
             </div>
-            <Conversation field={field} onReplyEnd={() => void agenda.reload()} />
+            <Conversation
+              field={field}
+              onReplyEnd={() => void agenda.reload()}
+              onReview={showReview}
+            />
           </div>
         </div>
         <nav className={styles.tabs} aria-label={texts.sections}>

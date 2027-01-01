@@ -65,6 +65,8 @@ test("both groups are shown with their values and where they apply", async () =>
   expect(box()?.checked).toBe(true);
   expect(list(assistant.level)?.value).toBe("B1");
   expect(isPressed(assistant.tones.buddy)).toBe(true);
+  expect(list(assistant.reviewTime)?.value).toBe("22:30");
+  expect(other.getByText(assistant.reviewDelay)).toBeDefined();
   expect(button(all.signOut)).toBeDefined();
 });
 
@@ -129,6 +131,30 @@ test("a change that is not saved goes back and says so", async () => {
   await screen.findByText(assistant.notSaved);
   expect(isPressed(assistant.tones.buddy)).toBe(true);
   expect(isPressed(assistant.tones.formal)).toBe(false);
+});
+
+test("only the allowed times of the review are offered, and one is saved", async () => {
+  const server = await open();
+  const times = [...list(assistant.reviewTime)!.options].map(({ value }) => value);
+  expect(times).toHaveLength(21);
+  expect(times.slice(0, 2)).toEqual(["18:00", "18:15"]);
+  expect(times.slice(-2)).toEqual(["22:45", "23:00"]);
+
+  await user.selectOptions(list(assistant.reviewTime)!, "21:00");
+  await waitFor(() => expect(list(assistant.reviewTime)?.value).toBe("21:00"));
+  expect(server.changes).toEqual([{ review_time: "21:00" }]);
+
+  await press(texts.close);
+  await press(texts.title);
+  await waitFor(() => expect(list(assistant.reviewTime)?.value).toBe("21:00"));
+});
+
+test("a time that is not saved goes back and says so", async () => {
+  const server = await open();
+  server.next = [failure(503)];
+  await user.selectOptions(list(assistant.reviewTime)!, "21:00");
+  await screen.findByText(assistant.notSaved);
+  expect(list(assistant.reviewTime)?.value).toBe("22:30");
 });
 
 test("without the API, the app can be changed and the rest tried again", async () => {

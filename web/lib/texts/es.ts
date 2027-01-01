@@ -68,6 +68,8 @@ export const es = {
         buddy: "Colega",
         unfiltered: "Sin filtros",
       },
+      reviewTime: "Hora de la revisión del día",
+      reviewDelay: "Puede llegar unos minutos más tarde.",
     },
   },
   tabs: { chat: "Chat", day: "Hoy" },

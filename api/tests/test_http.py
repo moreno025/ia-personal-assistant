@@ -18,6 +18,7 @@ from starlette.types import ASGIApp, Message
 
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import (
@@ -36,6 +37,7 @@ from application.model import (
     ToolDefinition,
     UserMessage,
 )
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
 from application.tasks import Tasks
@@ -138,7 +140,7 @@ def create_client(
     preferences = Preferences(MemorySettings())
     chat = Chat(
         model or FakeModel(),
-        AssistantTools(tasks, preferences),
+        AssistantTools(tasks, preferences, ReviewReasons(MemoryReviews(), lambda: NOW)),
         preferences,
         history or MemoryHistory(),
         lambda: NOW,
@@ -475,6 +477,7 @@ def test_messages_have_only_what_the_user_sees() -> None:
             "created_at": "2030-01-15T18:00:00Z",
             "awaits_deletion": False,
             "plan": None,
+            "review": False,
         },
         {
             "role": "assistant",
@@ -482,6 +485,7 @@ def test_messages_have_only_what_the_user_sees() -> None:
             "created_at": "2030-01-15T18:00:00Z",
             "awaits_deletion": True,
             "plan": None,
+            "review": False,
         },
     ]
 
@@ -497,7 +501,7 @@ def test_plan_is_in_the_reply_and_in_its_message_without_identifiers() -> None:
     client = create_client(model, repository=repository)
 
     response = client.post("/chat", json={"message": "Organízame mañana"})
-    repository.delete("id-2")
+    repository.delete("id-2", dt.datetime.now(dt.UTC))
     messages = client.get("/messages")
 
     plan = {
@@ -524,6 +528,20 @@ def test_plan_is_in_the_reply_and_in_its_message_without_identifiers() -> None:
     assert events_of(response)[-1]["plan"] == plan
     assert [message["plan"] for message in messages.json()] == [None, plan]
     assert "id-" not in response.text + messages.text
+
+
+def test_only_the_message_of_a_review_is_marked() -> None:
+    history = MemoryHistory()
+    history.add(
+        StoredMessage("user", "Hola", NOW), StoredMessage("assistant", "Hola", NOW)
+    )
+    history.add_review(
+        StoredMessage("assistant", "¿Y el banco?", NOW, review_date=NOW.date())
+    )
+
+    messages = create_client(history=history).get("/messages").json()
+
+    assert [message["review"] for message in messages] == [False, False, True]
 
 
 def test_there_can_be_no_messages_yet() -> None:

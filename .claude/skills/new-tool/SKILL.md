@@ -19,7 +19,7 @@ A tool only translates between the model and a use case. Example to follow: `Com
 
 ## 3. Tool
 
-Create a subclass of `Tool`, in the module of its subject (`task_tools.py`, `plan_tools.py`, `settings_tools.py` or a new one), and add it to `TOOLS` in `tools.py`. Add its new errors to those that `ToolSession.run` returns to the model:
+Create a subclass of `Tool`, in the module of its subject (`task_tools.py`, `plan_tools.py`, `settings_tools.py`, `review_tools.py` or a new one), and add it to `TOOLS` in `tools.py`. Add its new errors to those that `ToolSession.run` returns to the model:
 
 - `name`, and `changes_data = True` if it changes anything. The chat uses it to warn after a failure.
 - The docstring is what the model reads: what it does, when to use it and when not to.
@@ -44,7 +44,7 @@ Run `uv run --project api python scripts/check.py`.
 
 ## 6. Eval, with cost
 
-- Add to `api/evals/cases.py` a phrase that must use the tool and, if it changes data, another one that must not. Keep between 10 and 26 cases with invented data: replace the least useful ones.
+- Add to `api/evals/cases.py` a phrase that must use the tool and, if it changes data, another one that must not. Keep between 10 and 30 cases with invented data: replace the least useful ones.
 - Ask the user before running them. Try the new case several times first, then all of them:
 
 ```bash

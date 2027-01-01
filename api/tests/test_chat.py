@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import (
@@ -37,8 +38,10 @@ from application.model import (
     ToolResults,
     UserMessage,
 )
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.settings_text import describe_settings
+from application.settings_tools import ChangeSettings
 from application.storage import StorageUnavailableError
 from application.tasks import Tasks
 from application.tools import AssistantTools
@@ -82,7 +85,7 @@ class FakeModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        assert len(tools) == 10
+        assert len(tools) == 11
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
@@ -110,7 +113,9 @@ def create_chat(
     now: Callable[[], dt.datetime] = lambda: NOW,
 ) -> Chat:
     preferences = Preferences(settings or MemorySettings())
-    tools = AssistantTools(tasks, preferences)
+    tools = AssistantTools(
+        tasks, preferences, ReviewReasons(MemoryReviews(), lambda: NOW)
+    )
     return Chat(model, tools, preferences, history or MemoryHistory(), now)
 
 
@@ -160,6 +165,93 @@ def test_only_the_last_20_messages_are_sent(tasks: Tasks) -> None:
     assert len(conversation) == 21
     assert conversation[0] == UserMessage("[Tuesday 2030-01-15 18:05] P5")
     assert conversation[-2:] == [AssistantMessage("R14"), UserMessage("Hola")]
+
+
+REVIEW = StoredMessage(
+    "assistant",
+    "¿Qué hacemos con el banco?",
+    dt.datetime(2030, 1, 14, 22, 31, tzinfo=MADRID),
+    review_date=dt.date(2030, 1, 14),
+)
+REVIEW_SENT = [
+    UserMessage(
+        "[Monday 2030-01-14 22:31] (Nightly review. The user has not written anything.)"
+    ),
+    AssistantMessage("¿Qué hacemos con el banco?"),
+]
+
+
+def test_review_is_sent_dated_after_a_note_without_a_question(tasks: Tasks) -> None:
+    history = MemoryHistory()
+    history.add_review(REVIEW)
+    model = FakeModel(finished(), finished())
+    chat = create_chat(model, tasks, history)
+
+    chat.reply("Lo del banco, hoy")
+    chat.reply("Gracias")
+
+    assert model.received[0][1] == [*REVIEW_SENT, UserMessage("Lo del banco, hoy")]
+    assert model.received[1][1] == [
+        *REVIEW_SENT,
+        UserMessage("[Tuesday 2030-01-15 18:05] Lo del banco, hoy"),
+        AssistantMessage("Hola, ¿qué tal?"),
+        UserMessage("Gracias"),
+    ]
+
+
+def test_reply_whose_question_is_not_among_the_last_20_is_left_out(
+    tasks: Tasks,
+) -> None:
+    history = MemoryHistory()
+    for number in range(12):
+        if number == 11:
+            history.add_review(REVIEW)
+        history.add(
+            StoredMessage("user", f"P{number}", NOW),
+            StoredMessage("assistant", f"R{number}", NOW),
+        )
+    assert history.recent(20)[0].text == "R2"
+    model = FakeModel(finished())
+
+    create_chat(model, tasks, history).reply("Hola")
+
+    conversation = model.received[0][1]
+    assert conversation[0] == UserMessage("[Tuesday 2030-01-15 18:05] P3")
+    assert conversation[-5:-3] == REVIEW_SENT
+    # 19 messages, the note of the review and the new one.
+    assert len(conversation) == 21
+
+
+def test_deletion_that_a_review_interrupts_is_asked_again(tasks: Tasks) -> None:
+    task = tasks.create("Dentista", TOMORROW)
+    history = MemoryHistory()
+    model = FakeModel(
+        asks_for(deletion(task)),
+        finished("¿La borro?"),
+        asks_for(deletion(task)),
+        finished("¿La borro?"),
+    )
+    chat = create_chat(model, tasks, history)
+
+    chat.reply("Borra el dentista")
+    history.add_review(REVIEW)
+    reply = chat.reply("Sí, bórralo")
+
+    assert titles(tasks) == ["Dentista"]
+    assert reply.awaits_deletion
+
+
+def test_log_has_the_name_of_the_tool_but_not_the_reason(
+    tasks: Tasks, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    call = ToolCall("1", "save_review_reasons", {"reason": "motivo privado"})
+    model = FakeModel(asks_for(call), finished())
+
+    create_chat(model, tasks).reply("No he podido por un motivo privado")
+
+    assert "name=save_review_reasons ok=False" in caplog.text
+    assert "privado" not in caplog.text
 
 
 def test_previous_messages_have_the_date_of_the_user(tasks: Tasks) -> None:
@@ -740,12 +832,16 @@ def test_log_does_not_contain_the_plan(
 
 
 def change_settings(**change: str | bool) -> ToolCall:
-    keep = {"language": None, "practice": None, "level": None, "casualness": None}
+    keep = dict.fromkeys(ChangeSettings.model_fields)
     return ToolCall("settings", "change_settings", keep | change)
 
 
 ENGLISH = AssistantSettings(
-    Language.ENGLISH, True, {Language.ENGLISH: Level.B1}, Casualness.UNFILTERED
+    Language.ENGLISH,
+    True,
+    {Language.ENGLISH: Level.B1},
+    Casualness.UNFILTERED,
+    dt.time(21),
 )
 
 

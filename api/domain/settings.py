@@ -1,9 +1,14 @@
 """How the assistant talks to the user, and the rules of its settings."""
 
+import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TypedDict
+
+FIRST_REVIEW_TIME = dt.time(18)
+LAST_REVIEW_TIME = dt.time(23)
+REVIEW_STEP_MINUTES = 15
 
 
 class Language(StrEnum):
@@ -48,6 +53,7 @@ class SettingsChange(TypedDict, total=False):
     practice: bool
     level: Level
     casualness: Casualness
+    review_time: dt.time
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,7 @@ class AssistantSettings:
     practice: bool = False
     levels: Mapping[Language, Level] = field(default_factory=dict)
     casualness: Casualness = Casualness.BUDDY
+    review_time: dt.time = dt.time(22, 30)
 
     @property
     def level(self) -> Level | None:
@@ -84,10 +91,24 @@ class AssistantSettings:
                     "Spanish has no level: a level needs a language to practice"
                 )
             levels[language] = change["level"]
+        if "review_time" in change and not _is_review_time(change["review_time"]):
+            raise InvalidSettingsError(
+                f"The nightly review can be at any quarter of an hour from "
+                f"{FIRST_REVIEW_TIME:%H:%M} to {LAST_REVIEW_TIME:%H:%M}"
+            )
         return replace(
             self,
             language=language,
             practice=change.get("practice", self.practice),
             levels=levels,
             casualness=change.get("casualness", self.casualness),
+            review_time=change.get("review_time", self.review_time),
         )
+
+
+def _is_review_time(time: dt.time) -> bool:
+    return (
+        FIRST_REVIEW_TIME <= time <= LAST_REVIEW_TIME
+        and time.minute % REVIEW_STEP_MINUTES == 0
+        and time == time.replace(second=0, microsecond=0)
+    )

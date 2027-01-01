@@ -9,8 +9,8 @@ A personal AI companion that organizes the day, helps to meet goals and encourag
 - **API:** Python and FastAPI
 - **Model:** Claude Sonnet 5.6, through the API of Anthropic
 - **Web:** Next.js with TypeScript, as an installable app (PWA)
-- **Data, login and cron:** Supabase
-- **Deployment:** Vercel
+- **Data and login:** Supabase
+- **Deployment and schedule:** Vercel
 
 ## Getting started
 
@@ -87,6 +87,14 @@ The response has one event per line. `text` is a piece of the reply, `discard` m
 | `SUPABASE_SECRET_KEY` | Yes | Secret key of the project (`sb_secret_...`). It ignores the access rules of the database: only for the API |
 | `USER_ID` | Yes | Id of the only user in Supabase, a UUID. Only their sessions are accepted, and only their data is used |
 
+The nightly review saves what was done and what was not, and the assistant writes a message about it. In Vercel it starts on its own. To try it in the local machine, with the time of today that you choose, which must not be before the one in the settings:
+
+```bash
+uv run --directory api python cron.py 22:30
+```
+
+It uses the real model, and only does something once per day.
+
 To use the hosted database, change the last three. In its dashboard, sign-up must be disabled, the only account must be yours, with a long and unique password, and the access tokens must last 900 seconds.
 
 ### Start the web app
@@ -104,7 +112,7 @@ Write the publishable key that `npx supabase@3.7.0 status` shows (`sb_publishabl
 npm run dev --prefix web
 ```
 
-Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. "Ajustes" opens the settings: the theme and the language of the app, and the language, practice mode, level and tone of the assistant, which can also be changed by talking to it.
+Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. "Ajustes" opens the settings: the theme and the language of the app, and the language, practice mode, level, tone and time of the nightly review of the assistant, which can also be changed by talking to it.
 
 | Variable | Required | Values |
 | --- | --- | --- |
@@ -170,6 +178,8 @@ To create the project, in this order, so that the first version already has what
 
 To publish a change, open a pull request, wait for its checks, apply its migrations to the hosted database, if it has any, and merge it. An open app says that there is a new version when the user returns to it.
 
+**Nightly review:** Vercel starts `api/cron.py` every 15 minutes from 18:00 to 23:45, and the API decides whether the time in the settings has arrived. `vercel schedules list` shows it, and `vercel schedules executions list nightly.review --since 1d` shows its runs. It does not need any other variable.
+
 **Migrations:** they are applied before publishing, and going back to a previous version does not undo them. Each one must work with the published version and with the next one. To remove or rename something in use, first publish a version that no longer uses it, and remove it in a later one.
 
 **Going back:** if a version fails, use Instant Rollback in the Vercel dashboard. The free plan only returns to the previous version. After that, new changes in `main` are not published until a version is promoted by hand from the dashboard.
@@ -184,7 +194,7 @@ Open <http://localhost:3000>, not `127.0.0.1`: with that address the page does n
 
 ### Evaluate the assistant
 
-The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks and settings, the language of the reply and its corrections. Run them after changing the instructions, the tools or the model. A full run costs about 0.16 USD, so the command above does not include them:
+The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks and settings, the language of the reply and its corrections. Run them after changing the instructions, the tools or the model. A full run costs about 0.20 USD, so the command above does not include them:
 
 ```bash
 uv run --directory api python -m evals.run

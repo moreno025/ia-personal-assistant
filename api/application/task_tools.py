@@ -177,7 +177,7 @@ class SkipTask(Tool):
 
 
 class DeleteTask(Tool):
-    """Delete a task permanently. A task that is done is completed, not deleted.
+    """Delete a task, which cannot be restored. If it is done, complete it instead.
 
     Use it only when the user asks to delete, remove or cancel a task. The first call
     deletes nothing: it returns an error, and you must ask the user to confirm. Call it

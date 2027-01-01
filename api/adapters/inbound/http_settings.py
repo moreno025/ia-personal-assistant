@@ -1,14 +1,16 @@
 """HTTP adapter: the endpoints that read and change the settings of the assistant."""
 
+import datetime as dt
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, with_config
+from pydantic import BaseModel, PlainSerializer, with_config
 
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
+from application.tool_base import HourAndMinute
 from domain.settings import (
     AssistantSettings,
     Casualness,
@@ -29,6 +31,7 @@ class ChangeRequest(TypedDict, total=False):
     practice: bool
     level: Level
     casualness: Casualness
+    review_time: HourAndMinute
 
 
 class SettingsResponse(BaseModel):
@@ -38,6 +41,9 @@ class SettingsResponse(BaseModel):
     practice: bool
     levels: dict[Language, Level]
     casualness: Casualness
+    review_time: Annotated[
+        dt.time, PlainSerializer(lambda time: f"{time:%H:%M}", return_type=str)
+    ]
 
 
 def create_settings_router(preferences: Preferences) -> APIRouter:

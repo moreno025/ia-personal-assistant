@@ -55,7 +55,7 @@ The app is for personal use and is not open to the public. This applies from sta
 - Search engines do not index it (`noindex`).
 - It is not published in app stores and the link is not shared.
 
-**What is published:** only the web app has a public address. The API has none: the web app reaches it through a private connection of the hosting. Supabase Cron (1.8), and later the watch (4), will need a public path of their own, open only for them and protected with its own secret.
+**What is published:** only the web app has a public address. The API has none: the web app reaches it through a private connection of the hosting. The nightly review (1.8) is started by Vercel Schedules, which runs a private service, so it needs no public path. The watch (4) will need one of its own, open only for it and protected with its own secret.
 
 **One login:** the login of the app is the only barrier in the main address, so the account needs a long password that is not used anywhere else. The addresses of each single version stay behind the login of Vercel.
 
@@ -103,18 +103,18 @@ The app is for personal use and is not open to the public. This applies from sta
 - Next.js PWA (mobile and desktop) ↔ FastAPI API: from the server of Next.js, through a private connection
 - Watch or keychain (stage 4) → FastAPI API, through a public path of its own
 - FastAPI API (domain, use cases and adapters) ↔ AI model, through its API
-- FastAPI API ↔ Supabase (data, Auth and Cron): data
-- Supabase → FastAPI API: cron, through a public path of its own
-- Cron triggers the review and the API sends the push notification to the PWA.
+- FastAPI API ↔ Supabase (data and Auth): data
+- Vercel Schedules → `api/cron.py`: a private service, without an address, that uses the same use cases as the API
+- The schedule starts the review, and the API sends the push notification to the PWA.
 
 Stack:
 
 - **Frontend:** Next.js with TypeScript, PWA.
-- **Backend:** Python with FastAPI, our own, with hexagonal architecture. Supabase provides the database, login and cron, not the logic.
-- **Data:** Supabase (Postgres, Auth, RLS, Cron).
+- **Backend:** Python with FastAPI, our own, with hexagonal architecture. Supabase provides the database and the login, not the logic.
+- **Data:** Supabase (Postgres, Auth, RLS).
 - **Model:** Claude Sonnet 5.6 (`claude-sonnet-5-6`), behind our own interface and configurable by environment variable.
 - **Push:** Web Push with VAPID keys.
-- **Deployment:** Vercel. Functions have a limited duration; do not assume permanent processes or write to disk.
+- **Deployment:** Vercel, which also starts the scheduled work (Vercel Schedules). Functions have a limited duration; do not assume permanent processes or write to disk.
 
 ```text
 ia-personal-assistant/
@@ -123,9 +123,10 @@ ia-personal-assistant/
 │   ├── domain/         # entities and rules: tasks, goals, free slots
 │   ├── application/    # use cases and ports (interfaces)
 │   ├── adapters/
-│   │   ├── inbound/    # FastAPI, cron
+│   │   ├── inbound/    # FastAPI
 │   │   └── outbound/   # Supabase, model, push, voice
 │   ├── tests/
+│   ├── cron.py         # entry point of the scheduled work
 │   └── main.py         # connects ports and adapters
 └── supabase/
     └── migrations/
@@ -142,16 +143,16 @@ ia-personal-assistant/
 
 | Table | Main fields |
 | --- | --- |
-| `settings` | language, practice mode, level of each language, casualness; review time from 1.8. The time zone stays in the configuration of the API |
-| `messages` | role, content, date, tokens |
+| `settings` | language, practice mode, level of each language, casualness, time of the nightly review. The time zone stays in the configuration of the API |
+| `messages` | role, content, date, tokens, day that it reviews |
 | `memories` | remembered fact, source, date |
-| `tasks` | title, date, whole week or not, time, duration, status, times postponed, goal |
+| `tasks` | title, date, whole week or not, time, duration, status, times postponed, when it was closed, when it was deleted, goal |
 | `base_schedule` | day of the week, start, end, type |
 | `goals` | measurable target, deadline, hours per week, milestones, status |
-| `reviews` | date, summary, done, pending, reasons |
+| `reviews` | date, done, pending, overdue, reasons |
 | `push_subscriptions` | endpoint, keys, device |
 
-All of them have `id`, `user_id` and `created_at`, except `settings`: it has one row per user, identified by `user_id`.
+All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way.
 
 ## Assistant tools
 
@@ -166,8 +167,8 @@ All of them have `id`, `user_id` and `created_at`, except `settings`: it has one
 | `delete_task` | Deletes a task | Yes |
 | `plan_day` | Proposes a schedule for the day, without saving it | No |
 | `save_plan` | Saves the schedule that was proposed | Yes |
-| `change_settings` | Language, practice mode, level and casualness; review time from 1.8 | No |
-| `save_review` | Records the nightly review | No |
+| `change_settings` | Language, practice mode, level, casualness and time of the nightly review | No |
+| `save_review_reasons` | Adds to the last review why something was not done, if the user tells it. The review itself is saved by the code | No |
 | `calculate_free_slots` | Calculates free hours in code (stage 2) | No |
 | `create_goal` | Saves goal, milestones and sessions (stage 2) | Yes |
 | `replan` | Adjusts the plan according to what was completed (stage 2) | Yes |
@@ -183,7 +184,6 @@ Each tool validates its arguments with Pydantic and returns a result or a clear 
 | `POST /tasks`, `PATCH /tasks/{id}`, `DELETE /tasks/{id}` | Management from the dashboard |
 | `GET /settings`, `PATCH /settings` | Preferences |
 | `POST /push/subscribe` | Device registration |
-| `POST /cron/review` | Only for Supabase Cron, protected with its own secret |
 
 ## Phases and acceptance criteria
 
@@ -208,7 +208,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.5 | Tasks and agenda dashboard, and `plan_day` | Tasks can be seen and edited; the plan is confirmed before saving |
 | 1.6 | Language of the assistant and of the interface, practice mode and casualness | They change on request and are kept; the interface can be used in English |
 | 1.7 | Deployment, PWA and notice of a new version | It installs on the phone, works with the PC off and is private |
-| 1.8 | Nightly review, with its time in `settings`, which asks what to do with the overdue tasks: move, skip or delete | The review is saved at the chosen time |
+| 1.8 | Nightly review, with its time in `settings`, which asks what to do with the undone and overdue tasks: move, skip or delete | The review is saved after the chosen time, 15 minutes late at most, with every device off |
 | 1.9 | Push notifications | The notification reaches the phone with the app closed |
 
 ### Stage 2: goals and analysis

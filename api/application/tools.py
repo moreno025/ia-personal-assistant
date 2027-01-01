@@ -13,6 +13,8 @@ from application.plan_tools import (
     SavePlan,
     describe_plan,
 )
+from application.review_tools import SaveReviewReasons
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.settings_tools import ChangeSettings
 from application.task_tools import (
@@ -29,6 +31,7 @@ from application.task_tools import (
 from application.tasks import TaskNotFoundError, Tasks
 from application.tool_base import Tool, ToolContext, describe_task, to_json
 from domain.day_plan import DayPlan
+from domain.review import InvalidReasonError
 from domain.settings import InvalidSettingsError
 from domain.task import InvalidTaskError
 
@@ -45,6 +48,7 @@ TOOLS: dict[str, type[Tool]] = {
         PlanDay,
         SavePlan,
         ChangeSettings,
+        SaveReviewReasons,
     )
 }
 
@@ -117,6 +121,7 @@ class ToolSession:
             InvalidPlanError,
             PlanNotConfirmedError,
             InvalidSettingsError,
+            InvalidReasonError,
         ) as error:
             return _error(call, str(error))
         except Exception:
@@ -132,9 +137,12 @@ class ToolSession:
 class AssistantTools:
     """Describe the tools to the model and start a session for each message."""
 
-    def __init__(self, tasks: Tasks, preferences: Preferences) -> None:
+    def __init__(
+        self, tasks: Tasks, preferences: Preferences, reasons: ReviewReasons
+    ) -> None:
         self._tasks = tasks
         self._preferences = preferences
+        self._reasons = reasons
         self._planner = DayPlanner(tasks)
         self.definitions = [_define(tool) for tool in TOOLS.values()]
 
@@ -151,6 +159,7 @@ class AssistantTools:
                 self._tasks,
                 self._planner,
                 self._preferences,
+                self._reasons,
                 pending_plan=pending_plan,
                 confirmable=frozenset(confirmable),
             )

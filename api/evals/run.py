@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import Chat
@@ -27,15 +28,18 @@ from application.model import (
     ReplyError,
     ToolDefinition,
 )
+from application.nightly_review import NightlyReview, UnfinishedMessageError
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.settings_text import CORRECTIONS_HEADING
 from application.tasks import Tasks
 from application.tools import AssistantTools
 from config import Settings
 from domain.day_plan import DayPlan
+from domain.review import Review
 from domain.settings import AssistantSettings, Language
 from domain.task import Task
-from evals.cases import CASES, NOW, PREVIOUS, Case, Expected
+from evals.cases import CASES, Case, Expected
 
 PARALLEL_CASES = 5
 COMMON_WORDS = {
@@ -92,6 +96,8 @@ class CaseResult:
 
 def run_case(case: Case, model: ChatModel) -> CaseResult:
     """Answer the phrase with its own tasks and compare the result."""
+    now = case.now
+    sent = now - dt.timedelta(minutes=2)
     repository = RecordingTasks()
     for task in case.existing:
         repository.save(task)
@@ -100,26 +106,39 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     if case.previous:
         question, answer = case.previous
         history.add(
-            StoredMessage("user", question, PREVIOUS),
+            StoredMessage("user", question, sent),
             StoredMessage(
                 "assistant",
                 answer,
-                PREVIOUS,
+                sent,
                 deletion_requests=case.deletion_requests,
                 plan=case.previous_plan,
             ),
         )
+    reviews = MemoryReviews()
+    if case.review:
+        review, text = case.review
+        reviews.save(review)
+        history.add_review(
+            StoredMessage("assistant", text, sent, review_date=review.date)
+        )
     settings = MemorySettings(case.settings)
     preferences = Preferences(settings)
-    tools = AssistantTools(Tasks(repository, lambda: NOW), preferences)
-    chat = Chat(recorder, tools, preferences, history, lambda: NOW)
+    tasks = Tasks(repository, lambda: now)
+    tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, lambda: now))
+    chat = Chat(recorder, tools, preferences, history, lambda: now)
+    nightly = NightlyReview(recorder, tasks, preferences, reviews, history)
 
     problems = []
     reply, plan = "", None
     try:
-        answered = chat.reply(case.message)
-        reply, plan = answered.text, answered.plan
-    except ReplyError as error:
+        if case.message is None:
+            nightly.run(now)
+            reply = history.recent(1)[0].text
+        else:
+            answered = chat.reply(case.message)
+            reply, plan = answered.text, answered.plan
+    except (ReplyError, UnfinishedMessageError) as error:
         problems.append(f"no reply: {type(error).__name__}")
 
     used = tuple(call.name for r in recorder.replies for call in r.tool_calls)
@@ -128,6 +147,10 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     expected_settings = case.expected_settings or case.settings
     problems += compare_settings(expected_settings, settings.get())
     problems += compare_reply(expected_settings.language, case.corrections, reply)
+    problems += compare_reasons(case.reason, reviews.last())
+    problems += [
+        f"not named: {word}" for word in case.names if word not in reply.casefold()
+    ]
     if case.tool and case.tool not in used:
         problems.append(f"{case.tool} was not used")
     if case.asks is not None and case.asks != ("?" in reply):
@@ -182,6 +205,14 @@ def compare_settings(
     return [] if found == expected else [f"settings: {found}, not {expected}"]
 
 
+def compare_reasons(word: str | None, review: Review | None) -> list[str]:
+    """Explain that a reason is missing in the last review, or that it has one."""
+    found = (review and review.reasons) or None
+    if word is None:
+        return [f"unexpected reason: {found}"] if found else []
+    return [] if found and word in found.casefold() else [f"reason: {found}"]
+
+
 def compare_reply(
     language: Language, corrections: tuple[int, int], reply: str
 ) -> list[str]:
@@ -233,7 +264,7 @@ def run_all(model: ChatModel, repeat: int = 1, only: str | None = None) -> int:
 
     for result in results:
         print(f"\n{'FAIL' if result.problems else 'ok  '} {result.case.name}")
-        print(f"  user:  {result.case.message}")
+        print(f"  user:  {result.case.message or '(nightly review)'}")
         print(f"  tools: {', '.join(result.tools) or 'none'}")
         print(f"  reply: {result.reply!r}")
         for problem in result.problems:
