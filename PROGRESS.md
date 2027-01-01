@@ -1,12 +1,14 @@
 # Progress
 
-- **Current phase:** none; stage 1 is finished
-- **Active OpenSpec change:** none
+- **Current phase:** 1.11, memory of the user (RF13), approved on January 1, 2027
+- **Active OpenSpec change:** `phase-1-11-user-memory`, groups 1 to 4 done: the API is finished
 - **Last closed phase:** 1.10, coding agent harness
 
 ## Next step
 
-Split the requirements marked as "after" stage 1 in `docs/requirements.md` into phases, and decide with the user whether they go before 2.1, the base schedule and `calculate_free_slots`. Then propose the chosen phase.
+Continue 1.11 from task 5.1, the web app, with `/opsx:apply`.
+
+Afterwards: 1.12, phrase of the day (RF14), and then 2.1, the base schedule and `calculate_free_slots`. Searching everything (RF12) waits until stage 2 is finished.
 
 ## Open problems
 
@@ -17,7 +19,7 @@ Split the requirements marked as "after" stage 1 in `docs/requirements.md` into 
 - Vercel Services, which keeps the API private, is in beta. Going back to two projects would change `vercel.json`, the protection and `API_URL`.
 - Deleted tasks are only hidden, but the API can still delete rows of `tasks`, because the published version needs it. When 1.8 is published, a later migration must remove that permission.
 - Vercel Schedules, which starts the nightly review, is in beta. The alternative is Supabase Cron, which needs a public address for the review.
-- With history and prompt caching, 30 messages per day cost about 8 USD per month, estimated from a measured conversation. The limit is 10 EUR: check it with real use.
+- With history and prompt caching, 30 messages per day cost about 8 USD per month, estimated from a measured conversation. The limit is 10 EUR: check it with real use. A full list of memories (1.11) can take it over the limit. The user wants to look soon for ways to save tokens in the memories and the conversation: it has no phase yet, and the measurement of task 6.2 of 1.11 is the starting point.
 - The first request after some 15 minutes without use takes about 4 seconds, because both functions have to start. The web app waits 15 for the API.
 - A notification can be lost, and is never repeated. Changing `VAPID_PRIVATE_KEY` turns them off in every device: each one has to turn them on again.
 - If a notification is pressed during a reply, the review is not shown until the app is loaded again.
