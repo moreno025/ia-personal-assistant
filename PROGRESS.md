@@ -1,12 +1,14 @@
 # Progress
 
-- **Current phase:** none; stage 1 is finished
-- **Active OpenSpec change:** none
+- **Current phase:** 1.10, coding agent harness
+- **Active OpenSpec change:** `phase-1-10-agent-harness`
 - **Last closed phase:** 1.9, push notifications
 
 ## Next step
 
-Split the requirements marked as "after" stage 1 in `docs/requirements.md` into phases, and decide with the user whether they go before 2.1, the base schedule and `calculate_free_slots`. Then propose the chosen phase.
+Finish 1.10: the pull request and the GitHub settings (6.2 and 6.3).
+
+After that, split the requirements marked as "after" stage 1 in `docs/requirements.md` into phases, and decide with the user whether they go before 2.1, the base schedule and `calculate_free_slots`. Then propose the chosen phase.
 
 ## Open problems
 

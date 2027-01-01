@@ -22,7 +22,7 @@ Each small phase is done in one conversation. The project state lives in reposit
 - When closing the phase, update these files and `README.md`, and make a commit.
 - If the phase will not fit in the conversation, stop, save the state and split what is left.
 - **Repository map:** keep `docs/structure.md` with one line per important folder and file, and update it when closing each phase.
-- If you use an instructions file such as `CLAUDE.md`, keep it short and point it to these files.
+- Keep `AGENTS.md`, the instructions file, short, and point it to these files.
 
 ## Spec-driven development (OpenSpec)
 
@@ -212,6 +212,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.7 | Deployment, PWA and notice of a new version | It installs on the phone, works with the PC off and is private |
 | 1.8 | Nightly review, with its time in `settings`, which asks what to do with the undone and overdue tasks: move, skip or delete | The review is saved after the chosen time, 15 minutes late at most, with every device off |
 | 1.9 | Push notifications when the nightly review is ready, turned on in each device. Out: notifications about anything else, answering from them, and a list of the devices | The notification reaches the iPhone with the app closed |
+| 1.10 | Coding agent harness: secrets, database, migrations and common instructions | A commit with a secret, a database command of the agent and a migration that deletes data without a reason are rejected |
 
 ### Stage 2: goals and analysis
 
@@ -288,9 +289,10 @@ The project is built in Python. The way of storing the state is described at the
 
 It is set up in phase 0.1 and grows with the project.
 
-- Short instructions in `CLAUDE.md` or `AGENTS.md`, pointing to `PROGRESS.md` and this document.
+- Short common instructions in `AGENTS.md`, which `CLAUDE.md` imports, pointing to `PROGRESS.md` and this document.
 - A single command that runs format, types and tests (`ruff`, `mypy` or `pyright`, `pytest`, and the lint and types of `web/`). No phase is closed if it fails.
-- Permissions: do not read `.env`; do not deploy, delete data or add paid services without confirmation.
+- Permissions: do not read `.env` or reach a database; do not deploy, delete data or add paid services without confirmation. From phase 1.10, a guard checks them before each tool.
+- From phase 1.10, each commit and the whole history are checked for secrets, and a migration that deletes data needs a written reason.
 - One commit when closing each phase and the same checks in GitHub Actions.
 
 ## Assistant guardrails
@@ -301,7 +303,7 @@ They apply from phase 1.1.
 - Maximum number of tool calls per message.
 - Spending limit with the model provider.
 - External emails, websites and events are treated as data, never as instructions.
-- Between 10 and 26 evals with example phrases and expected results, run when the prompt or the model changes.
+- Between 10 and 30 evals with example phrases and expected results, run when the prompt or the model changes.
 
 Multi-agent setups, observability platforms and complex moderation filters are out of scope for now.
 

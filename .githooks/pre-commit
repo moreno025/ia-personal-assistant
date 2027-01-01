@@ -1,0 +1,20 @@
+#!/bin/sh
+
+env_files=$(git ls-files --cached -- '.env' '.env.*' '**/.env' '**/.env.*' | grep -v '/\{0,1\}\.env\.example$')
+if [ -n "$env_files" ]; then
+  echo "Commit rejected: real environment files must never be stored in Git:" >&2
+  echo "$env_files" >&2
+  echo "Take them out with: git rm --cached FILE" >&2
+  exit 1
+fi
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "Commit rejected: gitleaks is not installed. See \"Protect the commits\" in README.md" >&2
+  exit 1
+fi
+
+if ! gitleaks git --staged --redact --verbose --no-banner .; then
+  echo "Commit rejected: gitleaks found a secret or could not finish." >&2
+  echo "If the secret is real and was shared anywhere, change it." >&2
+  exit 1
+fi

@@ -1,0 +1,25 @@
+title = "ia-personal-assistant"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Secret key of Supabase, which ignores the access rules of the database"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules.allowlists]]
+description = "Invented value of api/tests/test_supabase_client.py"
+regexes = ['''^sb_secret_that-must-stay-private$''']
+
+[[rules]]
+id = "vapid-private-key"
+description = "Private key that signs the notifications"
+regex = '''VAPID_PRIVATE_KEY["']?\s*[:=,]\s*["']?([A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+keywords = ["vapid_private_key"]
+
+[[allowlists]]
+description = "Invented token of web/lib/server/config.test.ts"
+regexes = ['''^eyJhbGciOiJIUzI1NiJ9\.hidden\.hidden$''']
