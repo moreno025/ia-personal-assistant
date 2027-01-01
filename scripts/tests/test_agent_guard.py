@@ -126,6 +126,10 @@ def test_other_supabase_commands_continue(command: str) -> None:
         "git push --no-verify",
         "git config core.hooksPath /dev/null",
         "git -c core.hookspath= commit -m text",
+        "git config --unset core.hooksPath",
+        "git config core.hooksPath \\\n  /dev/null",
+        "git config core.hooksPath; git config core.hooksPath /dev/null",
+        "echo /dev/null | xargs git config core.hooksPath",
     ],
 )
 def test_the_check_of_the_commits_cannot_be_skipped(command: str) -> None:
@@ -140,6 +144,8 @@ def test_the_check_of_the_commits_cannot_be_skipped(command: str) -> None:
         "git commit --amend --no-edit",
         "git log --oneline -n 5",
         "git commit -m text && head -n 5 README.md",
+        "git config core.hooksPath",
+        "git status; git config --get core.hooksPath && git log",
     ],
 )
 def test_other_git_commands_continue(command: str) -> None:

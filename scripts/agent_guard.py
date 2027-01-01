@@ -36,6 +36,12 @@ WORD = re.compile(r"[^\s\"',()\[\]]+")
 LINE_CONTINUATION = re.compile(r"[\\`]\r?\n")
 QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 HOOKS_PATH = re.compile(r"core\.hookspath", re.IGNORECASE)
+# With a value after the name, or after xargs, the same command changes it.
+READ_HOOKS_PATH = re.compile(
+    r"(?:^|[;&|(\n])[ \t]*git config (?:(?:--(?:get|local|global|show-origin)|get) )*"
+    r"core\.hookspath[ \t]*(?=$|[;&|)\r\n])",
+    re.IGNORECASE,
+)
 # Git accepts a long option cut short, such as --no-veri.
 NO_VERIFY = re.compile(r"\bgit\b.*--no-ver(?:i(?:fy?)?)?(?![\w-])", re.DOTALL)
 SHORT_NO_VERIFY = re.compile(
@@ -76,7 +82,7 @@ def _check_command(command: str) -> str | None:
     ):
         return DATABASE_REASON
     if (
-        HOOKS_PATH.search(command)
+        HOOKS_PATH.search(READ_HOOKS_PATH.sub("", command))
         or NO_VERIFY.search(command)
         or SHORT_NO_VERIFY.search(QUOTED.sub('""', command))
     ):

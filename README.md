@@ -2,7 +2,7 @@
 
 A personal AI companion that organizes the day, helps to meet goals and encourages with honesty. It is built for a single user, with Python, FastAPI and hexagonal architecture.
 
-**Status:** phase 1.9 (push notifications) is finished, and with it the first stage. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The app is in Spanish and English, and the assistant can reply in other languages, correct the mistakes of the user and change its tone. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. It is published in Vercel, can be installed on the phone and works with the computer off. At the time that the user chooses, it saves a review of the day and asks about what was left undone. Each device can receive a notification when that review is ready. See [PROGRESS.md](PROGRESS.md).
+**Status:** phase 1.10 (coding agent harness) is finished, and with it the first stage. The user signs in, sees and changes the tasks of each day, and converses with the assistant, which can also propose a schedule to confirm. The app is in Spanish and English, and the assistant can reply in other languages, correct the mistakes of the user and change its tone. The API manages tasks from the panel and by conversation, stores tasks and messages in a database and only accepts its user. It is published in Vercel, can be installed on the phone and works with the computer off. At the time that the user chooses, it saves a review of the day and asks about what was left undone. Each device can receive a notification when that review is ready. The repository rejects secrets and migrations that delete data without a reason, and keeps the coding agent away from the databases. See [PROGRESS.md](PROGRESS.md).
 
 ## Planned stack
 
@@ -162,7 +162,9 @@ git config core.hooksPath .githooks
 
 If it finds an invented value, allow that exact value in `.gitleaks.toml`. If the secret is real and it has left the computer, change it: deleting it from the code is not enough.
 
-GitHub repeats the check over the whole history in each pull request.
+A commit is also rejected if its files, their names or its message contain something of your private list, such as your email address. Create `.private-words` in the root of the repository, with a word or phrase per line. Git ignores it, and without it no commit is possible. Avoid short words, because they are also found inside longer ones.
+
+GitHub repeats the check of the secrets over the whole history in each pull request. It does not know your private list, so review the text of the pull request yourself.
 
 ### Work with a coding agent
 
