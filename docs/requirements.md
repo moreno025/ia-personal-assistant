@@ -150,9 +150,9 @@ ia-personal-assistant/
 | `base_schedule` | day of the week, start, end, type |
 | `goals` | measurable target, deadline, hours per week, milestones, status |
 | `reviews` | date, done, pending, overdue, reasons |
-| `push_subscriptions` | endpoint, keys, device |
+| `push_subscriptions` | endpoint, keys, language of the interface, last review that was notified |
 
-All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way.
+All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way. A device that no longer receives notifications is really deleted.
 
 ## Assistant tools
 
@@ -183,7 +183,9 @@ Each tool validates its arguments with Pydantic and returns a result or a clear 
 | `GET /agenda` | Tasks and commitments by range |
 | `POST /tasks`, `PATCH /tasks/{id}`, `DELETE /tasks/{id}` | Management from the dashboard |
 | `GET /settings`, `PATCH /settings` | Preferences |
-| `POST /push/subscribe` | Device registration |
+| `GET /push/key` | Public key that a device needs to turn the notifications on |
+| `POST /push/subscribe`, `POST /push/unsubscribe` | Registering and removing a device |
+| `POST /push/test` | Test notification for one device |
 
 ## Phases and acceptance criteria
 
@@ -209,7 +211,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.6 | Language of the assistant and of the interface, practice mode and casualness | They change on request and are kept; the interface can be used in English |
 | 1.7 | Deployment, PWA and notice of a new version | It installs on the phone, works with the PC off and is private |
 | 1.8 | Nightly review, with its time in `settings`, which asks what to do with the undone and overdue tasks: move, skip or delete | The review is saved after the chosen time, 15 minutes late at most, with every device off |
-| 1.9 | Push notifications | The notification reaches the phone with the app closed |
+| 1.9 | Push notifications when the nightly review is ready, turned on in each device. Out: notifications about anything else, answering from them, and a list of the devices | The notification reaches the iPhone with the app closed |
 
 ### Stage 2: goals and analysis
 

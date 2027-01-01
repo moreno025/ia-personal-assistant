@@ -1,11 +1,14 @@
 """Configuration of the API, read from environment variables."""
 
+import re
+from base64 import urlsafe_b64decode
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from cryptography.hazmat.primitives.asymmetric import ec
 from pydantic import (
     AfterValidator,
     BeforeValidator,
@@ -39,6 +42,28 @@ def check_supabase_url(url: str) -> str:
     return url
 
 
+def check_vapid_private_key(key: SecretStr) -> SecretStr:
+    """Reject a key that could not sign, without repeating it."""
+    value = key.get_secret_value()
+    try:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43}", value):
+            raise ValueError
+        number = int.from_bytes(urlsafe_b64decode(f"{value}="))
+        ec.derive_private_key(number, ec.SECP256R1())
+    except ValueError:
+        raise ValueError("must be a VAPID private key of 43 characters") from None
+    return key
+
+
+def check_vapid_contact(contact: str) -> str:
+    """Accept only what py-vapid can sign: it rejects an address with a path."""
+    domain = r"[\w-]+(\.[\w-]+)+"
+    pattern = rf"mailto:[^@\s]+@{domain}|https://{domain}"
+    if not re.fullmatch(pattern, contact, re.ASCII):
+        raise ValueError("must be mailto: and an email, or https:// without a path")
+    return contact
+
+
 class Settings(BaseSettings):
     """Values the API needs to start. Creating it fails if any is not valid."""
 
@@ -57,3 +82,5 @@ class Settings(BaseSettings):
     supabase_secret_key: SecretStr = Field(min_length=1)
     user_id: UUID
     time_zone: Annotated[ZoneInfo, BeforeValidator(parse_time_zone)]
+    vapid_private_key: Annotated[SecretStr, AfterValidator(check_vapid_private_key)]
+    vapid_contact: Annotated[str, AfterValidator(check_vapid_contact)]

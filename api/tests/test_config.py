@@ -4,10 +4,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from py_vapid import Vapid
 from pydantic import ValidationError
 
 from config import Settings
 
+VAPID_KEY = "AQEB" * 10 + "AQE"
 API_ROOT = Path(__file__).resolve().parent.parent
 VALID = {
     "APP_ENV": "development",
@@ -17,6 +19,8 @@ VALID = {
     "SUPABASE_URL": "https://project.example",
     "SUPABASE_SECRET_KEY": "test-secret",
     "USER_ID": "00000000-0000-4000-8000-00000000000a",
+    "VAPID_PRIVATE_KEY": VAPID_KEY,
+    "VAPID_CONTACT": "https://app.example",
 }
 
 
@@ -110,6 +114,7 @@ def test_key_is_hidden_when_printing_the_configuration(tmp_path: Path) -> None:
 
     assert "test-key" not in f"{settings!r} {settings}"
     assert "test-secret" not in f"{settings!r} {settings}"
+    assert VAPID_KEY not in f"{settings!r} {settings}"
 
 
 @pytest.mark.parametrize(
@@ -145,6 +150,45 @@ def test_wrong_database_values_are_rejected_without_revealing_them(
     assert value not in str(error.value)
 
 
+@pytest.mark.parametrize("contact", ["mailto:ana@example.com", "https://app.example"])
+def test_contact_that_the_library_can_sign_is_accepted(
+    contact: str, tmp_path: Path
+) -> None:
+    settings = Settings(_env_file=write_env_file(tmp_path, VAPID_CONTACT=contact))
+    vapid = Vapid.from_raw(settings.vapid_private_key.get_secret_value().encode())
+
+    assert settings.vapid_contact == contact
+    assert vapid.sign({"aud": "https://push.example", "sub": contact})
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("VAPID_PRIVATE_KEY", "short"),
+        ("VAPID_PRIVATE_KEY", VAPID_KEY + "A"),
+        ("VAPID_PRIVATE_KEY", VAPID_KEY[:-1] + "+"),
+        ("VAPID_PRIVATE_KEY", "A" * 43),
+        ("VAPID_PRIVATE_KEY", "_" * 42 + "8"),
+        ("VAPID_CONTACT", "me"),
+        ("VAPID_CONTACT", "ana@example.com"),
+        ("VAPID_CONTACT", "mailto:ana"),
+        ("VAPID_CONTACT", "http://app.example"),
+        ("VAPID_CONTACT", "https://app.example/"),
+    ],
+)
+def test_wrong_notification_values_are_rejected_without_revealing_them(
+    variable: str, value: str, tmp_path: Path
+) -> None:
+    env_file = write_env_file(tmp_path, **{variable: value})
+
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=env_file)
+
+    details = error.value.errors(include_url=False, include_input=False)
+    assert [detail["loc"] for detail in details] == [(variable.lower(),)]
+    assert value not in str(error.value)
+
+
 def test_example_file_only_needs_the_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     example = API_ROOT / ".env.example"
     lines = example.read_text(encoding="utf-8").splitlines()
@@ -160,10 +204,14 @@ def test_example_file_only_needs_the_keys(monkeypatch: pytest.MonkeyPatch) -> No
     assert {detail["loc"][0] for detail in error.value.errors()} == {
         "anthropic_api_key",
         "supabase_secret_key",
+        "vapid_private_key",
+        "vapid_contact",
     }
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", VAPID_KEY)
+    monkeypatch.setenv("VAPID_CONTACT", "https://app.example")
     settings = Settings(_env_file=example)
     assert settings.app_env == "development"
     assert settings.chat_model == "claude-sonnet-5-6"

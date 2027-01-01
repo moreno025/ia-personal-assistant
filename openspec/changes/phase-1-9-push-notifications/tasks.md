@@ -4,16 +4,16 @@ The user runs every step marked with (user): keys, Vercel, merges and every comm
 
 ## 1. Data and configuration
 
-- [ ] 1.1 Update `docs/requirements.md` (table, endpoints and what is out) and record the decisions of the user in `docs/decisions.md`; verify that they match `proposal.md`
-- [ ] 1.2 Write the migration of `push_subscriptions` with the skill `supabase-migration`; the user applies it to the local database, and the tests of access and of each check pass
-- [ ] 1.3 Add `pywebpush`, both variables to `config.py` and `api/.env.example`, and invented values to the tests; verify with tests a missing key, a wrong one and a wrong contact, without their values in the error
-- [ ] 1.4 (user) Create the local pair of keys in a terminal of their own and write the private one and the contact in `api/.env`; verify that the API starts
+- [x] 1.1 Update `docs/requirements.md` (table, endpoints and what is out) and record the decisions of the user in `docs/decisions.md`; verify that they match `proposal.md`
+- [x] 1.2 Write the migration of `push_subscriptions` with the skill `supabase-migration`; the user applies it to the local database, and the tests of access and of each check pass
+- [x] 1.3 Add `pywebpush`, both variables to `config.py` and `api/.env.example`, and invented values to the tests; verify with tests a missing key, a wrong one and a wrong contact, without their values in the error
+- [x] 1.4 (user) Create the local pair of keys in a terminal of their own and write the private one and the contact in `api/.env`; verify that the API starts
 
 ## 2. Devices
 
-- [ ] 2.1 Write what a device is, with the rules of its address and its keys; verify with tests each known service, `http`, a port, a user, a similar host such as `push.apple.com.example.com`, a private address and keys of another length
-- [ ] 2.2 Create the port of the devices and both adapters; verify with the shared tests that registering again keeps `notified_for`, that only the first of two claims of a day succeeds, that a release only affects that day, and that those of another user are not read or changed
-- [ ] 2.3 Register, remove and test a device in the use case `Notifications`; verify with tests a device that arrives after the message of the review, one that was known, and a test that does not count as the one of the review
+- [x] 2.1 Write what a device is, with the rules of its address and its keys; verify with tests each known service, `http`, a port, a user, a similar host such as `push.apple.com.example.com`, a private address and keys of another length
+- [x] 2.2 Create the port of the devices and both adapters; verify with the shared tests that registering again keeps `notified_for`, that only the first of two claims of a day succeeds, that a release only affects that day, and that those of another user are not read or changed
+- [x] 2.3 Register, remove and test a device in the use case `Notifications`; verify with tests a device that arrives after the message of the review, one that was known, and a test that does not count as the one of the review
 
 ## 3. Sending
 

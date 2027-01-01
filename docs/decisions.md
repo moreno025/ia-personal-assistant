@@ -63,3 +63,8 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2026-12-31 | Tasks keep when they were completed or skipped (`closed_at`). There is no `updated_at` | Any edit changes `updated_at`, so it does not say when something was done |
 | 2026-12-31 | A deleted task is hidden and kept in the database (`deleted_at`). Only tasks work this way | It serves for future statistics. The future `memories` must really be deleted |
 | 2026-12-31 | There can be up to 30 evals instead of 26 | The message of the review and its answers need their own cases |
+| 2027-01-01 | The notifications work on the iPhone and on the desktop, but phase 1.9 is closed when they are proved on the iPhone | The phone is where a review is missed. The desktop is checked too, without delaying the phase |
+| 2027-01-01 | A notification of the review can be lost, but is never repeated | The message is still in the chat, and repeating it would be annoying |
+| 2027-01-01 | The notification has a fixed text, in the language of the interface of each device, without tasks or other data | It can be read on a locked screen |
+| 2027-01-01 | A device that is off receives the notification if it is turned on within 12 hours | The review is still useful the next morning, but not in the afternoon |
+| 2027-01-01 | The settings have a button to send a test notification | It proves a device without waiting for the night |

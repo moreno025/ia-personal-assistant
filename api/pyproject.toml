@@ -9,6 +9,7 @@ dependencies = [
     "postgrest>=2.34.3",
     "pydantic-settings>=2.16.4",
     "pyjwt[crypto]>=2.15.1",
+    "pywebpush>=2.5.0",
     "tzdata>=2026.6",
     "uvicorn>=0.58.0",
     "vercel-schedules>=0.1.6",
@@ -27,6 +28,10 @@ known-first-party = ["domain", "application", "adapters", "config", "cron", "mai
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["py_vapid.*", "pywebpush.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

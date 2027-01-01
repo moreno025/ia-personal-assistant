@@ -53,6 +53,8 @@ def configuration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SUPABASE_URL", "https://project.example")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
     monkeypatch.setenv("USER_ID", USER_ID)
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "AQEB" * 10 + "AQE")
+    monkeypatch.setenv("VAPID_CONTACT", "https://app.example")
 
 
 @pytest.fixture
@@ -321,6 +323,8 @@ def test_rejected_token_does_not_reach_the_log(
         "SUPABASE_URL",
         "SUPABASE_SECRET_KEY",
         "USER_ID",
+        "VAPID_PRIVATE_KEY",
+        "VAPID_CONTACT",
     ],
 )
 def test_does_not_start_without_configuration(
