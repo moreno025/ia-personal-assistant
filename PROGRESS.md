@@ -1,16 +1,16 @@
 # Progress
 
-- **Current phase:** 1.9, push notifications
-- **Active OpenSpec change:** `phase-1-9-push-notifications`
-- **Last closed phase:** 1.8, nightly review
+- **Current phase:** none; stage 1 is finished
+- **Active OpenSpec change:** none
+- **Last closed phase:** 1.9, push notifications
 
 ## Next step
 
-Continue applying `phase-1-9-push-notifications`, approved on January 1, 2027, from task 5.6. Groups 1 to 4, the code, and 5.1 to 5.5 are done: the hosted database and Vercel are ready.
+Split the requirements marked as "after" stage 1 in `docs/requirements.md` into phases, and decide with the user whether they go before 2.1, the base schedule and `calculate_free_slots`. Then propose the chosen phase.
 
 ## Open problems
 
-- Phase 1.8 was closed by decision of the user without seeing the schedule start on its own (1.4) or a review on a real night with the computer off (8.6). `vercel schedules executions list nightly.review --since 1d` shows the runs. If it fails, it is corrected in a new change, with Supabase Cron as the alternative. Task 5.8 of phase 1.9 depends on it.
+- Phases 1.8 and 1.9 were closed by decision of the user without seeing the schedule start on its own, a review on a real night with the computer off, or its notification on the iPhone. A test notification did arrive on the locked iPhone. `vercel schedules executions list nightly.review --since 1d` shows the runs. If something fails, it is corrected in a new change, with Supabase Cron as the alternative for the schedule.
 - Technical debt: the look of 1.4 is accepted as a first version, but it must get closer to the visual reference of the user, a Japanese-style planner: a richer and more detailed illustration, with small animations. The drawings must still be our own. The user confirmed it again after reviewing the settings panel of 1.6: the interface is improved later. It has no phase yet.
 - The login of the app is the only barrier. If it is not enough some day, add a second factor of Supabase.
 - Vercel Services, which keeps the API private, is in beta. Going back to two projects would change `vercel.json`, the protection and `API_URL`.
