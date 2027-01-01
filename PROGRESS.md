@@ -6,7 +6,7 @@
 
 ## Next step
 
-Continue applying `phase-1-9-push-notifications`, approved on January 1, 2027, from task 5.4. Groups 1 to 4, the code, and 5.1 to 5.3 are done.
+Continue applying `phase-1-9-push-notifications`, approved on January 1, 2027, from task 5.6. Groups 1 to 4, the code, and 5.1 to 5.5 are done: the hosted database and Vercel are ready.
 
 ## Open problems
 
