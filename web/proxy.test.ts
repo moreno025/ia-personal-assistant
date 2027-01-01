@@ -39,6 +39,8 @@ test.each(["/", "/anything"])("without a session, %s leads to the login", async 
 test.each([
   ["/manifest.webmanifest", false],
   ["/icons/icon-180.png", false],
+  ["/sw.js", false],
+  ["/sw.js/other", true],
   ["/api/version", false],
   ["/", true],
   ["/login", true],

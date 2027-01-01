@@ -2,6 +2,7 @@
 
 import datetime as dt
 import logging
+from collections.abc import Callable
 
 from application.chat import REMEMBERED_MESSAGES
 from application.conversation import (
@@ -62,15 +63,18 @@ class NightlyReview:
         preferences: Preferences,
         reviews: ReviewRepository,
         history: MessageHistory,
+        notify: Callable[[dt.date], None],
     ) -> None:
+        """Receive what it reads and writes, and how to tell that a day is ready."""
         self._model = model
         self._tasks = tasks
         self._preferences = preferences
         self._reviews = reviews
         self._history = history
+        self._notify = notify
 
     def run(self, now: dt.datetime) -> None:
-        """Save the review and its message if it is time and they are missing.
+        """Save the review and its message, and notify it, if it is time.
 
         `now` is in the time zone of the user. A failure is raised, and the next run
         does what this one could not.
@@ -89,9 +93,10 @@ class NightlyReview:
             return
         if self._history.has_review(today):
             logger.info("Nightly review: already done")
-            return
-        self._history.add_review(self._write(review, settings, now))
-        logger.info("Nightly review: message stored")
+        else:
+            self._history.add_review(self._write(review, settings, now))
+            logger.info("Nightly review: message stored")
+        self._notify(today)
 
     def _photograph(self, day: dt.date) -> Review:
         return review_day(

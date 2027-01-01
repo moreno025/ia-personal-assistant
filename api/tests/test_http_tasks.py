@@ -12,6 +12,7 @@ from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
+from adapters.outbound.memory_subscriptions import MemorySubscriptions
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import Access
 from application.chat import Chat
@@ -21,11 +22,13 @@ from application.model import (
     ModelReply,
     ToolDefinition,
 )
+from application.notifications import Delivery, Notification, Notifications
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
 from application.tasks import Tasks
 from application.tools import AssistantTools
+from domain.device import Device
 from domain.task import Task, TaskStatus
 
 USER = UUID("00000000-0000-4000-8000-00000000000a")
@@ -84,6 +87,11 @@ def repository() -> MemoryTasks:
     return repository
 
 
+class UnusedNotifier:
+    def send(self, device: Device, notification: Notification) -> Delivery:
+        raise AssertionError("No notification is expected")
+
+
 def create_client(repository: MemoryTasks) -> TestClient:
     tasks = Tasks(repository, lambda: NOW)
     preferences = Preferences(MemorySettings())
@@ -97,6 +105,10 @@ def create_client(repository: MemoryTasks) -> TestClient:
         access=Access(AnySession(), USER),
         tasks=tasks,
         preferences=preferences,
+        notifications=Notifications(
+            MemorySubscriptions(), UnusedNotifier(), MemoryHistory(), lambda: NOW
+        ),
+        push_public_key="public-key",
     )
     return TestClient(app, headers={"Authorization": "Bearer mine"})
 

@@ -28,6 +28,8 @@ CONFIGURATION = {
     "SUPABASE_URL": "https://project.example",
     "SUPABASE_SECRET_KEY": "test-secret",
     "USER_ID": "00000000-0000-4000-8000-00000000000a",
+    "VAPID_PRIVATE_KEY": "AQEB" * 10 + "AQE",
+    "VAPID_CONTACT": "https://app.example",
 }
 
 

@@ -8,6 +8,7 @@ import { applyTheme, type Theme, THEMES } from "@/lib/theme";
 
 import { AssistantSettings } from "./assistant-settings";
 import { Choice } from "./choice";
+import { Notifications } from "./notifications";
 import styles from "./settings.module.css";
 import { SignOut } from "./sign-out";
 import { useTexts } from "./texts";
@@ -109,6 +110,7 @@ function Panel({ theme, onTheme, onClose }: PanelProps) {
             router.refresh();
           }}
         />
+        <Notifications />
       </section>
       <AssistantSettings />
       <SignOut />

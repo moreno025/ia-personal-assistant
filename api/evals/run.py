@@ -127,7 +127,9 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     tasks = Tasks(repository, lambda: now)
     tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, lambda: now))
     chat = Chat(recorder, tools, preferences, history, lambda: now)
-    nightly = NightlyReview(recorder, tasks, preferences, reviews, history)
+    nightly = NightlyReview(
+        recorder, tasks, preferences, reviews, history, notify=lambda _: None
+    )
 
     problems = []
     reply, plan = "", None

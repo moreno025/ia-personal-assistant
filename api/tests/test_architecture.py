@@ -36,6 +36,8 @@ def forbidden_imports(layer: str, source: str) -> set[str]:
             "httpx",
             "jwt",
             "postgrest",
+            "py_vapid",
+            "pywebpush",
             "vercel",
         }
     raise ValueError(f"Unknown layer: {layer}")
@@ -69,6 +71,7 @@ def test_layer_respects_its_boundaries(layer: str) -> None:
         ("application", "from fastapi import FastAPI", {"fastapi"}),
         ("application", "from postgrest import APIError", {"postgrest"}),
         ("application", "import jwt", {"jwt"}),
+        ("application", "from pywebpush import WebPusher", {"pywebpush"}),
         ("application", "from vercel.schedules import schedule", {"vercel"}),
     ],
 )

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { registerAgain } from "@/lib/push/push";
 import type { Theme } from "@/lib/theme";
 
 import { Conversation } from "./conversation";
@@ -33,6 +34,11 @@ export function Home({ theme, version, landscape }: Props) {
   const [chatOpen, setChatOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
+
+  // The system can change the address of a device, and the user its language.
+  useEffect(() => {
+    void registerAgain(texts.language);
+  }, [texts.language]);
 
   // A hidden element cannot receive the focus, so the page is updated first.
   function openChat() {

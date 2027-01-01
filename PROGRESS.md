@@ -6,7 +6,7 @@
 
 ## Next step
 
-Apply `phase-1-9-push-notifications`, approved on January 1, 2027, from task 1.1.
+Continue applying `phase-1-9-push-notifications`, approved on January 1, 2027, from task 5.6. Groups 1 to 4, the code, and 5.1 to 5.5 are done: the hosted database and Vercel are ready.
 
 ## Open problems
 
@@ -18,7 +18,8 @@ Apply `phase-1-9-push-notifications`, approved on January 1, 2027, from task 1.1
 - Vercel Schedules, which starts the nightly review, is in beta. The alternative is Supabase Cron, which needs a public address for the review.
 - With history and prompt caching, 30 messages per day cost about 8 USD per month, estimated from a measured conversation. The limit is 10 EUR: check it with real use.
 - The first request after some 15 minutes without use takes about 4 seconds, because both functions have to start. The web app waits 15 for the API.
-- The nightly review is only seen when the user opens the app: there are no notifications yet.
+- A notification can be lost, and is never repeated. Changing `VAPID_PRIVATE_KEY` turns them off in every device: each one has to turn them on again.
+- If a notification is pressed during a reply, the review is not shown until the app is loaded again.
 - On the free plan, Supabase pauses the hosted database after about a week with little activity; it is restored from the dashboard.
 - The local database accepts connections from the whole network. The firewall rule of the README closes it on Windows.
 - A plan is stored in `messages.plan` with the shape of its class. If that shape changes, the old ones must still be readable, or the conversation will not load.

@@ -23,6 +23,7 @@ from application.model import (
     UserMessage,
 )
 from application.nightly_review import NightlyReview, UnfinishedMessageError
+from application.notifications import NotificationNotSentError
 from application.settings import Preferences
 from application.settings_text import CORRECTIONS_HEADING
 from application.storage import StorageUnavailableError
@@ -78,6 +79,11 @@ class World:
         self.settings = MemorySettings(settings)
         self.reviews = MemoryReviews()
         self.history = MemoryHistory()
+        self.notified: list[dt.date] = []
+
+    def notify(self, day: dt.date) -> None:
+        assert self.history.has_review(day)
+        self.notified.append(day)
 
     def run(self, now: dt.datetime = NIGHT) -> None:
         NightlyReview(
@@ -86,6 +92,7 @@ class World:
             Preferences(self.settings),
             self.reviews,
             self.history,
+            self.notify,
         ).run(now)
 
 
@@ -117,6 +124,7 @@ def test_nothing_happens_before_the_time_or_after_midnight() -> None:
 
     assert world.reviews.last() is None
     assert world.history.recent(20) == []
+    assert world.notified == []
 
 
 def test_empty_day_is_saved_without_a_message() -> None:
@@ -128,6 +136,7 @@ def test_empty_day_is_saved_without_a_message() -> None:
     assert world.reviews.get(TODAY) == Review(TODAY)
     assert world.model.received == []
     assert world.history.recent(20) == []
+    assert world.notified == []
 
 
 def test_day_with_everything_done_has_a_message() -> None:
@@ -173,6 +182,7 @@ def test_message_that_fails_is_written_later_from_what_was_saved(
     with pytest.raises(error):
         world.run()
     assert world.history.recent(20) == []
+    assert world.notified == []
     world.tasks.complete(BANK.id)
 
     world.run(NIGHT + dt.timedelta(minutes=15))
@@ -255,6 +265,33 @@ def test_model_receives_only_the_messages_of_today() -> None:
         AssistantMessage("Lo siento mucho"),
         NOTE,
     ]
+
+
+def test_every_run_notifies_when_the_message_exists() -> None:
+    world = World(MESSAGE)
+    world.repository.save(BANK)
+
+    world.run()
+    world.run(NIGHT + dt.timedelta(minutes=15))
+
+    assert world.notified == [TODAY, TODAY]
+
+
+def test_notification_that_fails_keeps_the_review_and_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(day: dt.date) -> None:
+        raise NotificationNotSentError
+
+    world = World(MESSAGE)
+    world.repository.save(BANK)
+    monkeypatch.setattr(world, "notify", fail)
+
+    with pytest.raises(NotificationNotSentError):
+        world.run()
+
+    assert world.reviews.get(TODAY) is not None
+    assert [message.text for message in world.history.recent(20)] == [MESSAGE.text]
 
 
 def test_log_says_what_was_done_without_anything_private(

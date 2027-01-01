@@ -41,6 +41,26 @@ export const en: Texts = {
       scope: "Only in this browser.",
       language: "Language of the app",
     },
+    notifications: {
+      title: "Notifications",
+      turnOn: "Tell me when the review of the day is ready",
+      loading: "Checking the notifications…",
+      loadFailed: "It was not possible to check whether the notifications are on.",
+      loadAgain: "Check again",
+      unavailable:
+        "This browser does not allow notifications. On the iPhone, add the app to the home screen and turn them on from there.",
+      denied:
+        "Notifications are blocked on this device. Allow them in the settings of the system or the browser, and open this panel again.",
+      test: "Send a test",
+      sent: "Test sent. It should arrive in a few seconds.",
+      problems: {
+        notTurnedOn: "The notifications could not be turned on. Try again.",
+        notTurnedOff: "The notifications could not be turned off. Try again.",
+        notSent: "The test could not be sent. Try again in a few minutes.",
+        forgotten:
+          "This device was no longer receiving notifications. Turn them on again.",
+      },
+    },
     assistant: {
       title: "Assistant",
       scope: "On all your devices, from the next message.",

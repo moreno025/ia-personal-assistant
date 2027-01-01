@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(59);
+select plan(71);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'ana@example.com'),
@@ -17,6 +17,9 @@ insert into public.settings (user_id, language, practice, levels, casualness) va
 insert into public.reviews (user_id, date, done, pending, overdue, reasons) values
   ('00000000-0000-4000-8000-00000000000a', '2030-01-14', '[]', '[]', '[]', 'Ana'),
   ('00000000-0000-4000-8000-00000000000b', '2030-01-14', '[]', '[]', '[]', 'Blas');
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, language) values
+  ('00000000-0000-4000-8000-00000000000a', 'https://push.example.com/ana', 'x', 'x', 'es'),
+  ('00000000-0000-4000-8000-00000000000b', 'https://push.example.com/blas', 'x', 'x', 'es');
 
 -- Public roles, as the migration leaves them.
 select is(
@@ -37,16 +40,19 @@ select throws_ok('select * from public.tasks', '42501', null, 'anon cannot read 
 select throws_ok('select * from public.messages', '42501', null, 'anon cannot read messages');
 select throws_ok('select * from public.settings', '42501', null, 'anon cannot read settings');
 select throws_ok('select * from public.reviews', '42501', null, 'anon cannot read reviews');
+select throws_ok('select * from public.push_subscriptions', '42501', null, 'anon cannot read devices');
 reset role;
 set local role authenticated;
 select throws_ok('select * from public.tasks', '42501', null, 'a session cannot read tasks');
 select throws_ok('select * from public.messages', '42501', null, 'a session cannot read messages');
 select throws_ok('select * from public.settings', '42501', null, 'a session cannot read settings');
 select throws_ok('select * from public.reviews', '42501', null, 'a session cannot read reviews');
+select throws_ok('select * from public.push_subscriptions', '42501', null, 'a session cannot read devices');
 reset role;
 
 -- A grant added by mistake: Ana must reach only her own rows.
-grant all on public.tasks, public.messages, public.settings, public.reviews to authenticated;
+grant all on public.tasks, public.messages, public.settings, public.reviews,
+  public.push_subscriptions to authenticated;
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "00000000-0000-4000-8000-00000000000a"}';
 
@@ -54,6 +60,8 @@ select results_eq('select title from public.tasks', array['Ana'], 'reads only he
 select results_eq('select content from public.messages', array['Ana'], 'reads only her messages');
 select results_eq('select language from public.settings', array['en'], 'reads only her settings');
 select results_eq('select reasons from public.reviews', array['Ana'], 'reads only her reviews');
+select results_eq('select endpoint from public.push_subscriptions',
+  array['https://push.example.com/ana'], 'reads only her devices');
 select lives_ok(
   $$insert into public.tasks (id, user_id, title, date) values
     (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'Otra', '2030-01-14')$$,
@@ -86,14 +94,23 @@ select throws_ok(
 select throws_ok(
   $$update public.reviews set user_id = '00000000-0000-4000-8000-00000000000b'$$,
   '42501', null, 'cannot give her reviews to another user');
+select throws_ok(
+  $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, language) values
+    ('00000000-0000-4000-8000-00000000000b', 'https://push.example.com/other', 'x', 'x', 'es')$$,
+  '42501', null, 'cannot create devices of another user');
+select throws_ok(
+  $$update public.push_subscriptions set user_id = '00000000-0000-4000-8000-00000000000b'$$,
+  '42501', null, 'cannot give her devices to another user');
 update public.tasks set title = 'Changed';
 update public.messages set content = 'Changed';
 update public.settings set language = 'it';
 update public.reviews set reasons = 'Changed';
+update public.push_subscriptions set language = 'en';
 delete from public.tasks;
 delete from public.messages;
 delete from public.settings;
 delete from public.reviews;
+delete from public.push_subscriptions;
 reset role;
 
 select results_eq('select title from public.tasks where user_id = ''00000000-0000-4000-8000-00000000000b''',
@@ -104,6 +121,8 @@ select results_eq('select language from public.settings where user_id = ''000000
   array['fr'], 'cannot change or delete the settings of another user');
 select results_eq('select reasons from public.reviews where user_id = ''00000000-0000-4000-8000-00000000000b''',
   array['Blas'], 'cannot change or delete the reviews of another user');
+select results_eq('select language from public.push_subscriptions where user_id = ''00000000-0000-4000-8000-00000000000b''',
+  array['es'], 'cannot change or delete the devices of another user');
 select is(
   has_table_privilege('service_role', 'public.settings', 'select')
     and has_table_privilege('service_role', 'public.settings', 'insert')
@@ -121,6 +140,12 @@ select is(
     where table_schema = 'public' and table_name = 'reviews'
       and grantee = 'service_role' and privilege_type = 'UPDATE'),
   array['reasons'], 'the API only changes the reasons of a review');
+select is(
+  has_table_privilege('service_role', 'public.push_subscriptions', 'select')
+    and has_table_privilege('service_role', 'public.push_subscriptions', 'insert')
+    and has_table_privilege('service_role', 'public.push_subscriptions', 'update')
+    and has_table_privilege('service_role', 'public.push_subscriptions', 'delete'),
+  true, 'the API reads, saves and deletes devices');
 
 -- The shape of the rows.
 select throws_ok(
@@ -215,6 +240,26 @@ select throws_ok(
   $$insert into public.messages (user_id, role, content, review_date) values
     ('00000000-0000-4000-8000-00000000000a', 'user', 'x', '2030-01-16')$$,
   '23514', null, 'rejects a review written by the user');
+
+-- The devices that receive notifications.
+select lives_ok(
+  $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, language) values
+    ('00000000-0000-4000-8000-00000000000a', 'https://push.example.com/new', 'x', 'x', 'en')$$,
+  'accepts a device that was never notified');
+select throws_ok(
+  $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, language) values
+    ('00000000-0000-4000-8000-00000000000a', 'https://push.example.com/new', 'x', 'x', 'es')$$,
+  '23505', null, 'rejects the same device twice');
+select lives_ok(
+  $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, language) values
+    ('00000000-0000-4000-8000-00000000000b', 'https://push.example.com/new', 'x', 'x', 'es')$$,
+  'accepts the same device for another user');
+select throws_ok(
+  $$update public.push_subscriptions set language = 'fr'$$,
+  '23514', null, 'rejects a language that the interface does not have');
+select throws_ok(
+  $$update public.push_subscriptions set endpoint = 'http://push.example.com/' || id$$,
+  '23514', null, 'rejects an address that is not secure');
 
 -- The rows that the previous version writes, without the new columns.
 select results_eq(

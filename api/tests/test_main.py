@@ -20,6 +20,7 @@ from adapters.outbound import supabase_client
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
+from adapters.outbound.web_push import WebPush
 from application.model import (
     ConversationItem,
     Instructions,
@@ -53,6 +54,8 @@ def configuration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SUPABASE_URL", "https://project.example")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
     monkeypatch.setenv("USER_ID", USER_ID)
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "AQEB" * 10 + "AQE")
+    monkeypatch.setenv("VAPID_CONTACT", "https://app.example")
 
 
 @pytest.fixture
@@ -297,6 +300,15 @@ def test_log_has_nothing_private_when_changing_tasks(
         assert private not in caplog.text
 
 
+def test_public_key_belongs_to_the_configured_private_one(session: None) -> None:
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
+
+    key = client.get("/push/key").json()["public_key"]
+
+    assert key == WebPush("AQEB" * 10 + "AQE", "https://app.example").public_key
+    assert len(key) == 87
+
+
 def test_rejected_token_does_not_reach_the_log(
     log_levels: None, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -321,6 +333,8 @@ def test_rejected_token_does_not_reach_the_log(
         "SUPABASE_URL",
         "SUPABASE_SECRET_KEY",
         "USER_ID",
+        "VAPID_PRIVATE_KEY",
+        "VAPID_CONTACT",
     ],
 )
 def test_does_not_start_without_configuration(
