@@ -42,6 +42,26 @@ export const es = {
       scope: "Solo en este navegador.",
       language: "Idioma de la aplicación",
     },
+    notifications: {
+      title: "Notificaciones",
+      turnOn: "Avisarme cuando la revisión del día esté lista",
+      loading: "Comprobando las notificaciones…",
+      loadFailed: "No se ha podido comprobar si las notificaciones están activadas.",
+      loadAgain: "Comprobar de nuevo",
+      unavailable:
+        "Este navegador no permite notificaciones. En el iPhone, añade la aplicación a la pantalla de inicio y actívalas desde ahí.",
+      denied:
+        "Las notificaciones están bloqueadas en este dispositivo. Permítelas en los ajustes del sistema o del navegador y vuelve a abrir este panel.",
+      test: "Enviar una prueba",
+      sent: "Prueba enviada. Debería llegar en unos segundos.",
+      problems: {
+        notTurnedOn: "No se han podido activar las notificaciones. Inténtalo de nuevo.",
+        notTurnedOff: "No se han podido desactivar las notificaciones. Inténtalo de nuevo.",
+        notSent: "No se ha podido enviar la prueba. Inténtalo en unos minutos.",
+        forgotten:
+          "Este dispositivo ya no recibía notificaciones. Vuelve a activarlas.",
+      },
+    },
     assistant: {
       title: "Asistente",
       scope: "En todos tus dispositivos, desde el próximo mensaje.",

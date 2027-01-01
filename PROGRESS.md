@@ -6,7 +6,7 @@
 
 ## Next step
 
-Continue applying `phase-1-9-push-notifications`, approved on January 1, 2027, from task 4.1. Groups 1 to 3, the API, are done.
+Continue applying `phase-1-9-push-notifications`, approved on January 1, 2027, from task 4.5. Groups 1 to 3, the API, and 4.1 to 4.4 are done.
 
 ## Open problems
 
