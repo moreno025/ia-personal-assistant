@@ -19,5 +19,8 @@
       }
     }
   },
+  "schedules": {
+    "nightly": { "root": "api/", "entrypoint": "cron", "runtime": "python" }
+  },
   "rewrites": [{ "source": "/(.*)", "destination": { "service": "web" } }]
 }

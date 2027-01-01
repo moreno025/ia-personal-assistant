@@ -33,3 +33,14 @@ test("everything runs next to the database", () => {
 test("only main is published", () => {
   expect(vercel.git.deploymentEnabled).toEqual({ "**": false, main: true });
 });
+
+test("the scheduled work is private: it runs a module, never a path", () => {
+  const schedules = Object.values(vercel.schedules);
+  expect(schedules.length).toBeGreaterThan(0);
+  for (const schedule of schedules) {
+    expect(schedule).toHaveProperty("entrypoint");
+    expect(schedule).not.toHaveProperty("path");
+  }
+  // The previous way to schedule, which always calls a public path.
+  expect(vercel).not.toHaveProperty("crons");
+});
