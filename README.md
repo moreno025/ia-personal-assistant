@@ -19,6 +19,7 @@ You need:
 - [uv](https://docs.astral.sh/uv/). It installs Python 3.13 or later if it is missing.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), for the local database.
 - [Node.js](https://nodejs.org) 24, for the web app and the local database.
+- [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 or later, to commit. See [Protect the commits](#protect-the-commits).
 
 ### Start the database
 
@@ -134,9 +135,44 @@ Open <http://127.0.0.1:3000> and sign in with the invented user of the local dat
 
 The web app does not start or build if one of them is missing or not valid, and the error names it without its value. Restart it after changing them.
 
+### Protect the commits
+
+Each commit is checked before it is created: it is rejected if it contains a secret or a real `.env` file. To install gitleaks on Windows, from PowerShell:
+
+```powershell
+$version = "8.30.1"
+$folder = "$env:LOCALAPPDATA\Programs\gitleaks"
+$zip = "$env:TEMP\gitleaks.zip"
+Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_windows_x64.zip" -OutFile $zip
+(Get-FileHash $zip).Hash -eq "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+```
+
+If it shows `True`, the file is the published one. Extract it and add its folder to your path:
+
+```powershell
+Expand-Archive $zip $folder -Force
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$folder", "User")
+```
+
+In other systems, follow [its instructions](https://github.com/gitleaks/gitleaks#installing). Open a new terminal, check it with `gitleaks version` and turn on the check, once in each copy of the repository:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+If it finds an invented value, allow that exact value in `.gitleaks.toml`. If the secret is real and it has left the computer, change it: deleting it from the code is not enough.
+
+GitHub repeats the check over the whole history in each pull request.
+
+### Work with a coding agent
+
+The common instructions are in `AGENTS.md`. Claude Code also loads `.claude/settings.json`, which needs version 2.1.295 or later: it runs `scripts/agent_guard.py` before each tool and blocks the real `.env` files, the commands that reach a database and the commits without check. If the guard fails, everything is blocked: correct it in an editor.
+
+It prevents mistakes, not bad intentions: a command can still reach a file without naming it.
+
 ### Check the code
 
-Run every check (format, lint, types and tests) from the root of the repository. The first command installs the packages of the web app and is only needed once:
+Run every check (format, lint, types, tests, migrations and protection of the commits) from the root of the repository. The first command installs the packages of the web app and is only needed once:
 
 ```bash
 npm ci --prefix web
@@ -162,6 +198,13 @@ The structure only changes with files in `supabase/migrations/`. Create one, wri
 ```bash
 npx supabase@3.7.0 migration new NAME
 npx supabase@3.7.0 migration up
+```
+
+The checks reject a migration that deletes data or turns off the access rules, unless the line above the statement says why:
+
+```sql
+-- destructive: replaced by planned_on in the previous migration
+alter table public.tasks drop column old_date;
 ```
 
 ### Publish the app

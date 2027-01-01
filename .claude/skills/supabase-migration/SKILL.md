@@ -26,6 +26,13 @@ Every table needs:
 - `enable row level security`, `revoke all` from `anon`, `authenticated` and `service_role`, and a grant to `service_role` with only the operations that the API uses. Revoke the sequences from the public roles too.
 - A policy for `authenticated` with `(select auth.uid()) = user_id` in `using` and in `with check`.
 
+If a statement deletes data or turns off the access rules, tell the user what is lost and write the reason in the line above. Without it, the checks fail:
+
+```sql
+-- destructive: replaced by planned_on in the previous migration
+alter table public.tasks drop column old_date;
+```
+
 Views need `security_invoker = true`. Avoid `security definer` functions.
 
 ## 3. Test it

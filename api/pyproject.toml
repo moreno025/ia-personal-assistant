@@ -23,7 +23,7 @@ package = false
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["domain", "application", "adapters", "config", "cron", "main", "evals", "get_token"]
+known-first-party = ["domain", "application", "adapters", "config", "cron", "main", "evals", "get_token", "agent_guard", "check", "migrations"]
 
 [tool.mypy]
 strict = true
@@ -34,8 +34,8 @@ module = ["http_ece.*", "py_vapid.*", "pywebpush.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
+pythonpath = [".", "../scripts"]
+testpaths = ["tests", "../scripts/tests"]
 addopts = "--strict-markers -m 'not database'"
 markers = ["database: needs the local database, see scripts/check.py --database"]
 

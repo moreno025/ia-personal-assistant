@@ -14,11 +14,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+from migrations import find_destructive
+
 ROOT = Path(__file__).resolve().parent.parent
 API = ROOT / "api"
 WEB = ROOT / "web"
 SCRIPTS = str(ROOT / "scripts")
 SUPABASE = "supabase@3.7.0"
+HOOKS = ".githooks"
 
 CHECKS: dict[str, list[str]] = {
     "format": ["ruff", "format", "--check", "--config", "pyproject.toml", ".", SCRIPTS],
@@ -49,6 +52,7 @@ def main() -> int:
         result = subprocess.run([sys.executable, "-m", *command], cwd=API)
         if result.returncode != 0:
             failed.append(name)
+    failed += check_repository()
     failed += check_web()
     if database:
         failed += check_database()
@@ -58,6 +62,51 @@ def main() -> int:
         return 1
     print("\nAll checks passed")
     return 0
+
+
+def check_repository() -> list[str]:
+    """Check what protects the secrets and the data, and return what failed."""
+    print("\n== repository ==", flush=True)
+    failed = []
+    if files := stored_env_files():
+        print(f"Real environment files stored in Git: {', '.join(files)}")
+        failed.append("environment files")
+    # Nobody commits in GitHub, so it does not need the hook.
+    if "CI" not in os.environ and git("config", "core.hooksPath") != HOOKS:
+        print(f"Turn on the check of the commits: git config core.hooksPath {HOOKS}")
+        failed.append("commit hook")
+    if problems := destructive_migrations(ROOT / "supabase" / "migrations"):
+        print("\n".join(problems))
+        print("If it is intended, write above it: -- destructive: REASON")
+        failed.append("migrations")
+    return failed
+
+
+def git(*arguments: str) -> str:
+    """Return what a Git command writes, without the last line break."""
+    result = subprocess.run(
+        ["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8"
+    )
+    return result.stdout.strip()
+
+
+def stored_env_files() -> list[str]:
+    """Return the environment files in Git that are not examples."""
+    return [
+        path
+        for path in git("ls-files").splitlines()
+        if (name := path.rsplit("/", 1)[-1]) == ".env"
+        or (name.startswith(".env.") and name != ".env.example")
+    ]
+
+
+def destructive_migrations(folder: Path) -> list[str]:
+    """Describe each destructive statement that does not say why."""
+    return [
+        f"{path.name}:{finding.line}: {finding.problem}"
+        for path in sorted(folder.glob("*.sql"))
+        for finding in find_destructive(path.read_text(encoding="utf-8"))
+    ]
 
 
 def check_web() -> list[str]:

@@ -68,3 +68,8 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2027-01-01 | The notification has a fixed text, in the language of the interface of each device, without tasks or other data | It can be read on a locked screen |
 | 2027-01-01 | A device that is off receives the notification if it is turned on within 12 hours | The review is still useful the next morning, but not in the afternoon |
 | 2027-01-01 | The settings have a button to send a test notification | It proves a device without waiting for the night |
+| 2027-01-01 | The coding agent has no access to any database, not even to read: the user runs its commands | The text of a command does not show all the SQL that it runs, and the hosted database has personal data |
+| 2027-01-01 | The guard of the agent blocks when it fails or has doubts | A false alarm costs a message, and a leak means changing a key |
+| 2027-01-01 | Secrets are looked for with gitleaks, before each commit and in GitHub | The repository is public, and GitHub only stops the formats that it knows and when they are already leaving |
+| 2027-01-01 | A migration that deletes data needs a comment with its reason | It is seen in the pull request, and it cannot be an oversight |
+| 2027-01-01 | The common instructions are in `AGENTS.md`, and `CLAUDE.md` imports it | Other agents read it, and there is only one copy |
