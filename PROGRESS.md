@@ -6,7 +6,7 @@
 
 ## Next step
 
-The code of the active change is finished. Missing: a run of the schedule on its own (1.4), the trial with the local database (8.1 and 8.2), the hosted migration (8.4), the second pull request (8.5) and the first real night (8.6).
+The code of the active change is finished. It works with the local database, and its migration is applied to the hosted one. Missing: a run of the schedule on its own (1.4), the second pull request (8.5) and the first real night (8.6).
 
 ## Open problems
 
