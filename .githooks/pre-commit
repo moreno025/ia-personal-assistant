@@ -8,6 +8,20 @@ if [ -n "$env_files" ]; then
   exit 1
 fi
 
+. "$(dirname "$0")/private-words.sh"
+
+names=$(git -c core.quotePath=false ls-files --cached | grep -iF -e "$private_words")
+lines=$(printf '%s\n' "$private_words" | git grep --cached --no-color -niF -f -)
+if [ $? -gt 1 ]; then
+  echo "Commit rejected: the private words could not be checked." >&2
+  exit 1
+fi
+if [ -n "$names$lines" ]; then
+  echo "Commit rejected: something of .private-words is in these files:" >&2
+  printf '%s\n' "$names" "$lines" | cut -d: -f1,2 | sed '/^$/d' >&2
+  exit 1
+fi
+
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "Commit rejected: gitleaks is not installed. See \"Protect the commits\" in README.md" >&2
   exit 1

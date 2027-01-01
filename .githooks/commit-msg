@@ -1,0 +1,9 @@
+#!/bin/sh
+
+. "$(dirname "$0")/private-words.sh"
+
+# What follows the scissors line is the diff of "git commit -v", not the message.
+if sed '/^# -* >8 -*$/,$d' "$1" | grep -qiF -e "$private_words"; then
+  echo "Commit rejected: the message contains something of .private-words." >&2
+  exit 1
+fi

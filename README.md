@@ -162,7 +162,9 @@ git config core.hooksPath .githooks
 
 If it finds an invented value, allow that exact value in `.gitleaks.toml`. If the secret is real and it has left the computer, change it: deleting it from the code is not enough.
 
-GitHub repeats the check over the whole history in each pull request.
+A commit is also rejected if its files, their names or its message contain something of your private list, such as your email address. Create `.private-words` in the root of the repository, with a word or phrase per line. Git ignores it, and without it no commit is possible. Avoid short words, because they are also found inside longer ones.
+
+GitHub repeats the check of the secrets over the whole history in each pull request. It does not know your private list, so review the text of the pull request yourself.
 
 ### Work with a coding agent
 

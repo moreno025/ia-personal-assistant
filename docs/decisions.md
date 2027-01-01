@@ -72,4 +72,5 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2027-01-01 | The guard of the agent blocks when it fails or has doubts | A false alarm costs a message, and a leak means changing a key |
 | 2027-01-01 | Secrets are looked for with gitleaks, before each commit and in GitHub | The repository is public, and GitHub only stops the formats that it knows and when they are already leaving |
 | 2027-01-01 | A migration that deletes data needs a comment with its reason | It is seen in the pull request, and it cannot be an oversight |
+| 2027-01-01 | The words that must not be published are in `.private-words`, which Git ignores, and without it no commit is possible | Storing the list would publish it, and a check must not be missing in silence |
 | 2027-01-01 | The common instructions are in `AGENTS.md`, and `CLAUDE.md` imports it | Other agents read it, and there is only one copy |

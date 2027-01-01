@@ -10,7 +10,9 @@ One line per important folder and file. Updated when closing each phase.
 | `CLAUDE.md` | Imports `AGENTS.md` and adds what is specific to Claude Code |
 | `.gitignore` | Files that Git must never store, such as keys and installed packages |
 | `.gitattributes` | Keeps the Git hooks with Unix line endings, which they need to work |
-| `.githooks/pre-commit` | Rejects a commit with a secret or a real `.env` file |
+| `.githooks/pre-commit` | Rejects a commit with a secret, a private word or a real `.env` file |
+| `.githooks/commit-msg` | Rejects a commit whose message has a private word |
+| `.githooks/private-words.sh` | Reads `.private-words`, the private list of each copy, for both hooks |
 | `.gitleaks.toml` | What is a secret in this project, and the invented values that are allowed |
 | `docs/requirements.md` | Requirements, phases and acceptance criteria |
 | `docs/decisions.md` | Project-wide decisions and their reasons |

@@ -12,7 +12,7 @@ Split the requirements marked as "after" stage 1 in `docs/requirements.md` into 
 
 - Phases 1.8 and 1.9 were closed by decision of the user without seeing the schedule start on its own, a review on a real night with the computer off, or its notification on the iPhone. A test notification did arrive on the locked iPhone. `vercel schedules executions list nightly.review --since 1d` shows the runs. If something fails, it is corrected in a new change, with Supabase Cron as the alternative for the schedule.
 - Technical debt: the look of 1.4 is accepted as a first version, but it must get closer to the visual reference of the user, a Japanese-style planner: a richer and more detailed illustration, with small animations. The drawings must still be our own. The user confirmed it again after reviewing the settings panel of 1.6: the interface is improved later. It has no phase yet.
-- The guard of the coding agent only reads the text of each command. It can miss a file that is not named, and it can block a harmless command, such as one that only reads where Git looks for the hooks.
+- The guard of the coding agent only reads the text of each command. It can miss a file that is not named, and it can block a harmless command that only mentions one.
 - The login of the app is the only barrier. If it is not enough some day, add a second factor of Supabase.
 - Vercel Services, which keeps the API private, is in beta. Going back to two projects would change `vercel.json`, the protection and `API_URL`.
 - Deleted tasks are only hidden, but the API can still delete rows of `tasks`, because the published version needs it. When 1.8 is published, a later migration must remove that permission.
