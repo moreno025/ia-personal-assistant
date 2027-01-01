@@ -1,7 +1,9 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { fakeBrowser, KEY, OTHER_KEY, removeFakeBrowser } from "./fake-browser";
 import {
+  forgetDevice,
+  onNotificationPressed,
   type Push,
   readPush,
   registerAgain,
@@ -10,7 +12,10 @@ import {
   turnOn,
 } from "./push";
 
-afterEach(removeFakeBrowser);
+afterEach(() => {
+  vi.useRealTimers();
+  removeFakeBrowser();
+});
 
 async function prepare(): Promise<Push> {
   const status = await readPush();
@@ -160,4 +165,53 @@ test("registering again never fails", async () => {
     await registerAgain("es");
   }
   expect(browser.isSubscribed()).toBe(true);
+});
+
+test("signing out removes the device from the API and from the browser", async () => {
+  const browser = fakeBrowser();
+  await turnOn(await prepare(), "es");
+  await forgetDevice();
+  expect(browser.devices).toEqual([]);
+  expect(browser.isSubscribed()).toBe(false);
+});
+
+test.each([401, 503, null])("signing out removes it from the browser if the API fails with %s", async (status) => {
+  const browser = fakeBrowser({ permission: "granted", subscribedWith: KEY });
+  browser.failures.unsubscribe = status;
+  await forgetDevice();
+  expect(browser.isSubscribed()).toBe(false);
+});
+
+test("signing out waits three seconds for the API at most", async () => {
+  const browser = fakeBrowser({ permission: "granted", subscribedWith: KEY });
+  browser.failures.unsubscribe = "never";
+  vi.useFakeTimers();
+  const pending = forgetDevice();
+
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(browser.isSubscribed()).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  await pending;
+  expect(browser.isSubscribed()).toBe(false);
+});
+
+test("signing out does nothing without notifications", async () => {
+  await forgetDevice();
+  const browser = fakeBrowser();
+  await forgetDevice();
+  expect(browser.steps).toEqual([]);
+});
+
+test("only a pressed notification is heard, until it stops listening", () => {
+  const browser = fakeBrowser();
+  const show = vi.fn();
+  const stop = onNotificationPressed(show);
+
+  browser.press(null);
+  browser.press({ type: "other" });
+  expect(show).not.toHaveBeenCalled();
+  browser.press();
+  stop();
+  browser.press();
+  expect(show).toHaveBeenCalledOnce();
 });

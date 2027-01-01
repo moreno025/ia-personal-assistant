@@ -28,8 +28,8 @@ The user runs every step marked with (user): keys, Vercel, merges and every comm
 - [x] 4.2 Add the four routes of `/api/push`; verify with tests the session, the origin and the 404 and 422 of the API
 - [x] 4.3 Write `web/lib/push/`: state, turning on, turning off, registering again and test; verify with a fake browser each state, a permission denied, an API that does not respond, another public key and a forgotten device
 - [x] 4.4 Add the notifications to the settings panel, in Spanish and English; verify with tests every state, the iPhone without installing, the test and a failure
-- [ ] 4.5 Register the device again when opening the app and when changing the language, and turn it off when signing out; verify with tests that no permission is requested, and that signing out works without the API
-- [ ] 4.6 Read the messages and open the chat when a notification is pressed; verify with tests the unsent text and a reply in progress
+- [x] 4.5 Register the device again when opening the app and when changing the language, and turn it off when signing out; verify with tests that no permission is requested, and that signing out works without the API
+- [x] 4.6 Read the messages and open the chat when a notification is pressed; verify with tests the unsent text and a reply in progress
 
 ## 5. Final check
 

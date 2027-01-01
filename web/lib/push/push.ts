@@ -1,5 +1,7 @@
 import type { Language } from "@/lib/language";
 
+const SIGN_OUT_DEADLINE_MS = 3000;
+
 /** What a browser with notifications needs before the user presses the control. */
 export type Push = {
   registration: ServiceWorkerRegistration;
@@ -96,6 +98,39 @@ export async function registerAgain(language: Language): Promise<void> {
   }
 }
 
+/** Turn them off when signing out. It never fails, even if the API does not answer. */
+export async function forgetDevice(): Promise<void> {
+  if (!isAvailable()) return;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), SIGN_OUT_DEADLINE_MS);
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription) return;
+    try {
+      const { endpoint } = subscription;
+      await post("unsubscribe", { endpoint }, deadline.signal);
+    } finally {
+      await subscription.unsubscribe();
+    }
+  } catch {
+    // The push service will tell the API that this device no longer exists.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Call `show` when a notification is pressed with the app open. */
+export function onNotificationPressed(show: () => void): () => void {
+  if (!("serviceWorker" in navigator)) return () => {};
+  const worker = navigator.serviceWorker;
+  const listen = ({ data }: MessageEvent<{ type?: unknown } | null>) => {
+    if (data?.type === "notification-pressed") show();
+  };
+  worker.addEventListener("message", listen);
+  return () => worker.removeEventListener("message", listen);
+}
+
 function isAvailable(): boolean {
   return (
     "serviceWorker" in navigator &&
@@ -141,10 +176,15 @@ async function register(
   }
 }
 
-function post(action: string, body: object): Promise<Response> {
+function post(
+  action: string,
+  body: object,
+  signal?: AbortSignal,
+): Promise<Response> {
   return fetch(`/api/push/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
 }

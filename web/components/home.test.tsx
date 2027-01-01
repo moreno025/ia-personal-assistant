@@ -14,6 +14,7 @@ import {
   stored,
 } from "@/lib/chat/fake-api";
 import type { Language } from "@/lib/language";
+import { fakeBrowser, KEY, removeFakeBrowser } from "@/lib/push/fake-browser";
 import { fakeSettings } from "@/lib/settings/fake-settings";
 import { textsFor } from "@/lib/texts";
 
@@ -39,7 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
+  removeFakeBrowser();
 });
 
 test("the focus goes to the field when the chat opens, and back when it closes", async () => {
@@ -238,4 +239,92 @@ test("a closed chat stays closed until another review arrives", async () => {
   messages = [...messages, reviewMessage("¿Y el informe?", 50)];
   await comeBack();
   await waitFor(() => expect(chatState().chat).toBe("open"));
+});
+
+const withNotifications = { permission: "granted", subscribedWith: KEY } as const;
+
+test("opening the app registers the device, and another language does it again", async () => {
+  fakeApi({ messages: [stored()] }, fakeTasks());
+  const browser = fakeBrowser(withNotifications);
+  const page = (language: Language) => (
+    <TextsProvider language={language}>
+      <Home theme="pond" version="v1" landscape={null} />
+    </TextsProvider>
+  );
+  const { rerender } = render(page("es"));
+  await waitFor(() => expect(browser.devices).toMatchObject([{ language: "es" }]));
+
+  rerender(page("en"));
+  await waitFor(() => expect(browser.devices).toMatchObject([{ language: "en" }]));
+  expect(browser.steps).not.toContain("permission");
+});
+
+test("opening the app shows no error if the device cannot be registered", async () => {
+  fakeApi({ messages: [stored()] }, fakeTasks());
+  const browser = fakeBrowser(withNotifications);
+  browser.failures.subscribe = 503;
+  render(<Home theme="pond" version="v1" landscape={null} />);
+  await waitFor(() => expect(browser.steps).toContain("api subscribe"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+/** Open the app with a browser that can receive notifications. */
+async function openWithBrowser(...answers: Parameters<typeof fakeApi>) {
+  fakeApi(...answers);
+  const browser = fakeBrowser();
+  render(<Home theme="pond" version="v1" landscape={null} />);
+  await waitFor(() => expect(screen.queryByText(texts.chat.loading)).toBeNull());
+  return browser;
+}
+
+test("pressing a notification reads the review and keeps the unsent text", async () => {
+  const browser = await openWithBrowser(
+    { messages: [stored(...evening), stored(...evening, review)] },
+    fakeTasks(),
+  );
+  await user.type(field(), "A medias");
+  await press(texts.tabs.day);
+  expect(chatState()).toMatchObject({ chat: "closed", tab: "day" });
+
+  act(() => void browser.press());
+
+  expect(await screen.findAllByText(review.text)).not.toEqual([]);
+  expect(chatState()).toMatchObject({ chat: "open", tab: "chat" });
+  expect(field().value).toBe("A medias");
+});
+
+test("pressing it opens again the chat that was closed, at its end", async () => {
+  const browser = await openWithBrowser(
+    { messages: [stored(...evening, review)] },
+    fakeTasks(),
+  );
+  await press(texts.chat.close);
+  const list = screen.getByRole("region", { name: texts.chat.title });
+  Object.defineProperty(list, "scrollHeight", { value: 1000 });
+  list.scrollTop = 0;
+
+  act(() => void browser.press());
+
+  expect(chatState().chat).toBe("open");
+  expect(list.scrollTop).toBe(1000);
+});
+
+test("pressing it does not interrupt a reply", async () => {
+  const reply = openReply();
+  const browser = await openWithBrowser(
+    {
+      messages: [stored(...evening), stored(...evening, review)],
+      chat: [reply.answer],
+    },
+    fakeTasks(),
+  );
+  await user.type(field(), "Hola{Enter}");
+  reply.send({ type: "text", text: "Uno" });
+  await screen.findByText("Uno");
+
+  await act(async () => void browser.press());
+  reply.send({ type: "text", text: " y dos" });
+
+  expect(await screen.findByText("Uno y dos")).toBeDefined();
+  expect(chatState().chat).toBe("open");
 });

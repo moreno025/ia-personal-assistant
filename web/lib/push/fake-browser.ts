@@ -32,8 +32,11 @@ export function fakeBrowser({
     /** The devices that the API knows. */
     devices: [] as Device[],
     /** Status with which an endpoint of the API fails, or null without connection. */
-    failures: {} as Record<string, number | null>,
+    failures: {} as Record<string, number | null | "never">,
     isSubscribed: () => subscription !== null,
+    /** Press a notification while the app is open. */
+    press: (data: unknown = { type: "notification-pressed" }) =>
+      worker.dispatchEvent(new MessageEvent("message", { data })),
   };
 
   function subscribe(key: Uint8Array) {
@@ -66,13 +69,14 @@ export function fakeBrowser({
       },
     },
   };
+  const worker = Object.assign(new EventTarget(), {
+    register: async () => registration,
+    ready: Promise.resolve(registration),
+    getRegistration: async () => registration,
+  });
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
-    value: {
-      register: async () => registration,
-      ready: Promise.resolve(registration),
-      getRegistration: async () => registration,
-    },
+    value: worker,
   });
   vi.stubGlobal("PushManager", class {});
   const notification = {
@@ -91,6 +95,13 @@ export function fakeBrowser({
     browser.steps.push(`api ${action}`);
     if (action in browser.failures) {
       const status = browser.failures[action];
+      if (status === "never") {
+        return new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("", "AbortError")),
+          );
+        });
+      }
       if (status === null) throw new TypeError("Failed to fetch");
       return new Response(null, { status });
     }

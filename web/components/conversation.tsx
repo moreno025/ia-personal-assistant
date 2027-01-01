@@ -28,6 +28,7 @@ import {
   type Turn,
 } from "@/lib/chat/conversation";
 import { keepDraft, readDraft } from "@/lib/chat/draft";
+import { onNotificationPressed } from "@/lib/push/push";
 
 import styles from "./conversation.module.css";
 import { Koi } from "./koi";
@@ -42,7 +43,7 @@ type Props = {
   field?: Ref<HTMLTextAreaElement>;
   /** Called when a reply ends, well or badly. */
   onReplyEnd?: () => void;
-  /** Called once for each review that is the last message. */
+  /** Called for each review that is the last message, or when a notification is pressed. */
   onReview?: () => void;
 };
 
@@ -54,6 +55,12 @@ export function Conversation({ field, onReplyEnd, onReview }: Props) {
   const followsEnd = useRef(true);
   const review = pendingReview(state);
   const showReview = useEffectEvent(() => onReview?.());
+  const showPressed = useEffectEvent(() => {
+    followsEnd.current = true;
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    showReview();
+    void refreshConversation(dispatch);
+  });
 
   useEffect(() => {
     dispatch({ type: "write", draft: readDraft() });
@@ -64,7 +71,12 @@ export function Conversation({ field, onReplyEnd, onReview }: Props) {
       }
     };
     document.addEventListener("visibilitychange", whenVisible);
-    return () => document.removeEventListener("visibilitychange", whenVisible);
+    // A window behind another one was already visible, so it has no other warning.
+    const stopListening = onNotificationPressed(() => showPressed());
+    return () => {
+      document.removeEventListener("visibilitychange", whenVisible);
+      stopListening();
+    };
   }, []);
 
   useEffect(() => {
