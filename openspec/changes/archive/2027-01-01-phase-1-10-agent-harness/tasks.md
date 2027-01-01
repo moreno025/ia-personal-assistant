@@ -39,5 +39,5 @@ The user runs every step marked with (user): installing programs, GitHub setting
 ## 6. Final check
 
 - [x] 6.1 Run `uv run --project api python scripts/check.py` and `openspec validate --all --strict`; verify that both pass
-- [ ] 6.2 Push the branch with the permission of the user and open the pull request; verify that `check`, `database` and `secrets` pass
-- [ ] 6.3 (user) Make `secrets` a required check of `main` and turn on the alerts and security updates of Dependabot; verify both with `gh api`
+- [x] 6.2 Push the branch with the permission of the user and open the pull request; verify that `check`, `database` and `secrets` pass
+- [x] 6.3 (user) Make `secrets` a required check of `main` and turn on the alerts and security updates of Dependabot; verify both with `gh api`
