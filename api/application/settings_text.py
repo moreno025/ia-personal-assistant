@@ -38,17 +38,25 @@ errors, or is written in Spanish. Never correct previous messages.
 
 def describe_settings(settings: AssistantSettings) -> str:
     """Write the settings, with only the rules that apply now."""
+    text = describe_voice(settings) + (
+        f"- Nightly review: every day at {settings.review_time:%H:%M}, or some minutes "
+        "later.\n"
+    )
+    if settings.corrects:
+        text += CORRECTIONS.format(language=LANGUAGES[settings.language])
+    return text
+
+
+def describe_voice(settings: AssistantSettings) -> str:
+    """Write how the user wants to be talked to, without the rules to correct them."""
     language = LANGUAGES[settings.language]
-    text = (
+    return (
         "Settings of the user:\n"
         f"- Language: {language}. Write the whole reply in {language}, even if the "
         "user writes in another language.\n"
         f"- Tone: {TONES[settings.casualness]}\n"
         f"- Practice mode: {_describe_practice(settings, language)}\n"
     )
-    if settings.corrects:
-        text += CORRECTIONS.format(language=language)
-    return text
 
 
 def _describe_practice(settings: AssistantSettings, language: str) -> str:

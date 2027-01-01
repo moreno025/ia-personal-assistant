@@ -1,5 +1,6 @@
 """Outbound adapter: settings of the assistant stored in Supabase."""
 
+import datetime as dt
 from uuid import UUID
 
 from postgrest import SyncPostgrestClient
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 from adapters.outbound.supabase_client import storage_errors
 from domain.settings import AssistantSettings, Casualness, Language, Level
 
-COLUMNS = "language,practice,levels,casualness"
+COLUMNS = "language,practice,levels,casualness,review_time"
 
 
 class SettingsRow(BaseModel):
@@ -18,6 +19,7 @@ class SettingsRow(BaseModel):
     practice: bool
     levels: dict[Language, Level]
     casualness: Casualness
+    review_time: dt.time
 
     def to_settings(self) -> AssistantSettings:
         """Build the settings of the domain."""
@@ -26,6 +28,7 @@ class SettingsRow(BaseModel):
             practice=self.practice,
             levels=self.levels,
             casualness=self.casualness,
+            review_time=self.review_time,
         )
 
 

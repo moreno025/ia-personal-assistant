@@ -188,7 +188,6 @@ def test_sends_the_request_with_its_limits_to_the_official_address(
             {"type": "text", "text": "Hoy es martes"},
         ],
         "cache_control": {"type": "ephemeral"},
-        "tools": [],
         "messages": [{"role": "user", "content": "Hola"}],
         "stream": True,
     }

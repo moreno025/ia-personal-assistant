@@ -64,6 +64,7 @@ class MessageResponse(BaseModel):
     created_at: dt.datetime
     awaits_deletion: bool
     plan: PlanResponse | None
+    review: bool
 
 
 class TextEvent(BaseModel):
@@ -224,6 +225,7 @@ def create_app(
                 created_at=message.created_at.astimezone(dt.UTC),
                 awaits_deletion=bool(message.deletion_requests),
                 plan=_to_plan_response(message.plan),
+                review=message.review_date is not None,
             )
             for message in messages
         ]

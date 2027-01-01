@@ -1,5 +1,6 @@
 """Test the rules of the settings and the use case that changes them."""
 
+import datetime as dt
 from dataclasses import replace
 
 import pytest
@@ -72,7 +73,7 @@ def test_practice_pauses_in_spanish_and_comes_back() -> None:
 
 def test_first_use_has_the_default_values() -> None:
     assert Preferences(MemorySettings()).current() == AssistantSettings(
-        Language.SPANISH, False, {}, Casualness.BUDDY
+        Language.SPANISH, False, {}, Casualness.BUDDY, dt.time(22, 30)
     )
 
 
@@ -83,6 +84,36 @@ def test_only_what_is_mentioned_changes_and_it_is_saved() -> None:
 
     assert changed == replace(ENGLISH, casualness=Casualness.FORMAL)
     assert repository.get() == changed
+
+
+@pytest.mark.parametrize(
+    "time", [dt.time(18), dt.time(18, 15), dt.time(22, 45), dt.time(23)]
+)
+def test_review_can_be_at_any_quarter_between_the_limits(time: dt.time) -> None:
+    assert ENGLISH.changed({"review_time": time}) == replace(ENGLISH, review_time=time)
+
+
+@pytest.mark.parametrize(
+    "time",
+    [
+        dt.time(17, 45),
+        dt.time(17, 59),
+        dt.time(23, 1),
+        dt.time(23, 15),
+        dt.time(0),
+        dt.time(21, 10),
+        dt.time(21, 15, 1),
+    ],
+)
+def test_any_other_review_time_is_rejected_and_nothing_is_saved(time: dt.time) -> None:
+    repository = MemorySettings(ENGLISH)
+
+    with pytest.raises(InvalidSettingsError, match="from 18:00 to 23:00"):
+        Preferences(repository).change(
+            {"casualness": Casualness.FORMAL, "review_time": time}
+        )
+
+    assert repository.get() == ENGLISH
 
 
 def test_rejected_change_saves_nothing() -> None:

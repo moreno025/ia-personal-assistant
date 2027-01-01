@@ -11,7 +11,10 @@ from adapters.outbound.supabase_client import storage_errors
 from application.history import StoredMessage
 from domain.day_plan import DayPlan
 
-COLUMNS = "role,content,created_at,input_tokens,output_tokens,deletion_requests,plan"
+COLUMNS = (
+    "role,content,created_at,input_tokens,output_tokens,deletion_requests,plan,"
+    "review_date"
+)
 PLAN = TypeAdapter(DayPlan | None)
 
 
@@ -25,6 +28,7 @@ class MessageRow(BaseModel):
     output_tokens: int | None
     deletion_requests: list[UUID]
     plan: DayPlan | None
+    review_date: dt.date | None
 
 
 class SupabaseHistory:
@@ -58,6 +62,27 @@ class SupabaseHistory:
         with storage_errors():
             self._client.table("messages").insert(rows).execute()
 
+    def add_review(self, message: StoredMessage) -> None:
+        """Store the message of a review, unless its day already has one."""
+        with storage_errors():
+            self._client.table("messages").upsert(
+                self._to_row(message),
+                on_conflict="user_id,review_date",
+                ignore_duplicates=True,
+            ).execute()
+
+    def has_review(self, day: dt.date) -> bool:
+        """Tell whether the message of the review of a day is stored."""
+        with storage_errors():
+            response = (
+                self._client.table("messages")
+                .select("review_date")
+                .eq("user_id", self._user_id)
+                .eq("review_date", day.isoformat())
+                .execute()
+            )
+        return bool(response.data)
+
     def _to_row(self, message: StoredMessage) -> dict[str, Any]:
         return {
             "user_id": self._user_id,
@@ -68,6 +93,7 @@ class SupabaseHistory:
             "output_tokens": message.output_tokens,
             "deletion_requests": list(message.deletion_requests),
             "plan": PLAN.dump_python(message.plan, mode="json"),
+            "review_date": message.review_date and message.review_date.isoformat(),
         }
 
 
@@ -80,4 +106,5 @@ def _to_message(row: MessageRow) -> StoredMessage:
         output_tokens=row.output_tokens,
         deletion_requests=tuple(str(task_id) for task_id in row.deletion_requests),
         plan=row.plan,
+        review_date=row.review_date,
     )

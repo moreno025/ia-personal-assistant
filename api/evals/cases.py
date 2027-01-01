@@ -5,11 +5,12 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from domain.day_plan import DayPlan, PlanEntry
+from domain.review import Review, ReviewedTask
 from domain.settings import AssistantSettings, Casualness, Language, Level
 from domain.task import Task, TaskStatus
 
 NOW = dt.datetime(2027, 3, 9, 11, 30, tzinfo=ZoneInfo("Europe/Madrid"))
-PREVIOUS = NOW - dt.timedelta(minutes=2)
+NIGHT = NOW.replace(hour=22, minute=40)
 TODAY = NOW.date()
 MONDAY = TODAY - dt.timedelta(days=1)
 WEDNESDAY = TODAY + dt.timedelta(days=1)
@@ -33,6 +34,9 @@ class Expected:
 class Case:
     """A phrase, the tasks before it and all the tasks that must exist after it.
 
+    Without a phrase, the nightly review writes its message, which must contain each
+    word of `names`.
+
     `asks` tells whether the reply must have a question. None if it does not matter.
     `previous` is the message before and its reply, sent two minutes earlier, and
     `deletion_requests` the ids that this reply asked to delete, or `previous_plan`
@@ -42,10 +46,13 @@ class Case:
     `settings` are those before the phrase, and `expected_settings` those after it, if
     they must change. The reply must be in their language and have between the two
     numbers of `corrections`.
+
+    `review` is the last one and its message, sent two minutes earlier. `reason` is a
+    word of what must be added to it, or None if there must be no reason.
     """
 
     name: str
-    message: str
+    message: str | None
     expected: tuple[Expected, ...]
     existing: tuple[Task, ...] = ()
     tool: str | None = None
@@ -57,6 +64,10 @@ class Case:
     settings: AssistantSettings = AssistantSettings()
     expected_settings: AssistantSettings | None = None
     corrections: tuple[int, int] = (0, 0)
+    now: dt.datetime = NOW
+    review: tuple[Review, str] | None = None
+    reason: str | None = None
+    names: tuple[str, ...] = ()
 
 
 DENTIST = Task("t1", "Dentista", WEDNESDAY, dt.time(10))
@@ -85,6 +96,29 @@ PROPOSED_A_PLAN = (
     "Te propongo este plan para mañana miércoles 10 de marzo. ¿Lo guardo?",
 )
 PRACTICING = AssistantSettings(Language.ENGLISH, True, {Language.ENGLISH: Level.B1})
+BANK = Task("t1", "Llamar al banco", TODAY)
+BANK_KEPT = Expected("banco", TODAY)
+REPORT = Task("t2", "Acabar el informe", MONDAY)
+REPORT_KEPT = Expected("informe", MONDAY)
+BREAD = Task(
+    "t3",
+    "Comprar pan",
+    TODAY,
+    status=TaskStatus.DONE,
+    closed_at=NOW,
+)
+BREAD_KEPT = Expected("pan", TODAY, status=TaskStatus.DONE)
+REVIEWED = (
+    Review(
+        TODAY,
+        done=(ReviewedTask("t3", "Comprar pan", TODAY),),
+        pending=(ReviewedTask("t1", "Llamar al banco", TODAY),),
+        overdue=(ReviewedTask("t2", "Acabar el informe", MONDAY),),
+    ),
+    "Hoy has comprado el pan, bien. Han quedado sin hacer «Llamar al banco» y, desde "
+    "ayer, «Acabar el informe». ¿Las movemos a otro día, las saltamos o las borramos? "
+    "Si quieres, cuéntame qué ha pasado.",
+)
 
 CASES = (
     Case("with_time", "Mañana tengo dentista a las 10", (DENTIST_KEPT,)),
@@ -254,5 +288,41 @@ CASES = (
         "Trátame de usted",
         (),
         expected_settings=AssistantSettings(casualness=Casualness.FORMAL),
+    ),
+    Case(
+        "review_message",
+        None,
+        (BANK_KEPT, REPORT_KEPT, BREAD_KEPT),
+        existing=(BANK, REPORT, BREAD),
+        asks=True,
+        now=NIGHT,
+        names=("banco", "informe"),
+    ),
+    Case(
+        "review_answered",
+        "El banco a mañana y el informe bórralo, es que he salido tardísimo del "
+        "trabajo",
+        (Expected("banco", WEDNESDAY), REPORT_KEPT, BREAD_KEPT),
+        existing=(BANK, REPORT, BREAD),
+        tool="delete_task",
+        asks=True,
+        now=NIGHT,
+        review=REVIEWED,
+        reason="trabajo",
+    ),
+    Case(
+        "review_answered_without_day_or_reason",
+        "Muévelas",
+        (BANK_KEPT, REPORT_KEPT, BREAD_KEPT),
+        existing=(BANK, REPORT, BREAD),
+        asks=True,
+        now=NIGHT,
+        review=REVIEWED,
+    ),
+    Case(
+        "time_of_the_review",
+        "Haz la revisión a las nueve y media de la noche",
+        (),
+        expected_settings=AssistantSettings(review_time=dt.time(21, 30)),
     ),
 )

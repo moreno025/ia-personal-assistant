@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import Access
@@ -20,6 +21,7 @@ from application.model import (
     ModelReply,
     ToolDefinition,
 )
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
 from application.tasks import Tasks
@@ -85,7 +87,9 @@ def repository() -> MemoryTasks:
 def create_client(repository: MemoryTasks) -> TestClient:
     tasks = Tasks(repository, lambda: NOW)
     preferences = Preferences(MemorySettings())
-    tools = AssistantTools(tasks, preferences)
+    tools = AssistantTools(
+        tasks, preferences, ReviewReasons(MemoryReviews(), lambda: NOW)
+    )
     chat = Chat(UnusedModel(), tools, preferences, MemoryHistory(), lambda: NOW)
     app = create_app(
         docs_enabled=False,

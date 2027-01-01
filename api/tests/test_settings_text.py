@@ -1,5 +1,6 @@
 """Test what the model reads about the settings."""
 
+import datetime as dt
 from dataclasses import replace
 
 import pytest
@@ -15,6 +16,12 @@ def test_only_the_chosen_tone_is_described(casualness: Casualness) -> None:
     text = describe_settings(replace(ENGLISH, casualness=casualness))
 
     assert [tone for tone in Casualness if TONES[tone] in text] == [casualness]
+
+
+def test_time_of_the_review_is_described() -> None:
+    text = describe_settings(replace(ENGLISH, review_time=dt.time(18)))
+
+    assert "Nightly review: every day at 18:00" in text
 
 
 def test_corrections_come_with_their_rules_and_the_level() -> None:

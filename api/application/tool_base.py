@@ -13,6 +13,7 @@ from typing import Annotated, Any, ClassVar
 from pydantic import BaseModel, BeforeValidator, ConfigDict, WithJsonSchema
 
 from application.day_plan import DayPlanner
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.tasks import Tasks
 from domain.day_plan import DayPlan
@@ -78,6 +79,7 @@ class ToolContext:
     tasks: Tasks
     planner: DayPlanner
     preferences: Preferences
+    reasons: ReviewReasons
     pending_plan: DayPlan | None = None
     proposed_plan: DayPlan | None = None
     planning: bool = False

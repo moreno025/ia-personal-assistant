@@ -10,7 +10,9 @@ from pydantic import BaseModel
 from adapters.outbound.supabase_client import storage_errors
 from domain.task import Task, TaskStatus
 
-COLUMNS = "id,title,date,time,duration_minutes,whole_week,status,times_postponed"
+COLUMNS = (
+    "id,title,date,time,duration_minutes,whole_week,status,times_postponed,closed_at"
+)
 
 
 class TaskRow(BaseModel):
@@ -24,6 +26,7 @@ class TaskRow(BaseModel):
     whole_week: bool
     status: TaskStatus
     times_postponed: int
+    closed_at: dt.datetime | None
 
     def to_task(self) -> Task:
         """Build the task of the domain."""
@@ -36,6 +39,7 @@ class TaskRow(BaseModel):
             whole_week=self.whole_week,
             status=self.status,
             times_postponed=self.times_postponed,
+            closed_at=self.closed_at,
         )
 
 
@@ -52,7 +56,10 @@ class SupabaseTasks:
         self.save_all([task])
 
     def save_all(self, tasks: Sequence[Task]) -> None:
-        """Save several tasks in one request, which is one transaction."""
+        """Save several tasks in one request, which is one transaction.
+
+        `deleted_at` is not sent, so a deleted task stays deleted.
+        """
         rows = [
             TaskRow.model_validate(task, from_attributes=True).model_dump(mode="json")
             | {"user_id": self._user_id}
@@ -71,6 +78,7 @@ class SupabaseTasks:
                 self._client.table("tasks")
                 .select(COLUMNS)
                 .eq("user_id", self._user_id)
+                .is_("deleted_at", "null")
                 .eq("id", uuid)
                 .execute()
             )
@@ -85,6 +93,7 @@ class SupabaseTasks:
                 self._client.table("tasks")
                 .select(COLUMNS)
                 .eq("user_id", self._user_id)
+                .is_("deleted_at", "null")
                 .lte("date", end.isoformat())
                 .or_(f"date.gte.{start},and(whole_week.is.true,date.gte.{monday})")
                 .execute()
@@ -99,6 +108,7 @@ class SupabaseTasks:
                 self._client.table("tasks")
                 .select(COLUMNS)
                 .eq("user_id", self._user_id)
+                .is_("deleted_at", "null")
                 .eq("status", TaskStatus.PENDING.value)
                 .lt("date", day.isoformat())
                 .or_(f"whole_week.is.false,date.lt.{monday}")
@@ -106,15 +116,35 @@ class SupabaseTasks:
             )
         return _to_tasks(response.data)
 
-    def delete(self, task_id: str) -> None:
-        """Delete the task, if it exists."""
+    def completed_between(self, start: dt.datetime, end: dt.datetime) -> list[Task]:
+        """Return the tasks done from `start` and before `end`, in any order."""
+        with storage_errors():
+            response = (
+                self._client.table("tasks")
+                .select(COLUMNS)
+                .eq("user_id", self._user_id)
+                .is_("deleted_at", "null")
+                .eq("status", TaskStatus.DONE.value)
+                .gte("closed_at", start.isoformat())
+                .lt("closed_at", end.isoformat())
+                .execute()
+            )
+        return _to_tasks(response.data)
+
+    def delete(self, task_id: str, at: dt.datetime) -> None:
+        """Hide the task from every read, if it exists, and keep when it happened."""
         uuid = _parse_uuid(task_id)
         if uuid is None:
             return
         with storage_errors():
-            self._client.table("tasks").delete().eq("user_id", self._user_id).eq(
-                "id", uuid
-            ).execute()
+            (
+                self._client.table("tasks")
+                .update({"deleted_at": at.isoformat()})
+                .eq("user_id", self._user_id)
+                .eq("id", uuid)
+                .is_("deleted_at", "null")
+                .execute()
+            )
 
 
 def _to_tasks(rows: object) -> list[Task]:

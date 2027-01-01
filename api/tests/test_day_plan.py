@@ -264,7 +264,7 @@ def test_plan_that_is_no_longer_valid_saves_nothing(
     if changed:
         repository.save(changed)
     else:
-        repository.delete("milk")
+        repository.delete("milk", dt.datetime.now(dt.UTC))
     before = stored(repository)
 
     with pytest.raises(InvalidPlanError, match=reason):

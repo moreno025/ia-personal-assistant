@@ -6,9 +6,11 @@ from typing import Any
 
 import pytest
 
+from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.model import ToolCall, ToolResult
+from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.tasks import Tasks
 from application.tools import AssistantTools
@@ -40,7 +42,11 @@ STRICT_KEYWORDS = {
 
 
 def create_tools(tasks: Tasks) -> AssistantTools:
-    return AssistantTools(tasks, Preferences(MemorySettings()))
+    return AssistantTools(
+        tasks,
+        Preferences(MemorySettings()),
+        ReviewReasons(MemoryReviews(), lambda: NOW),
+    )
 
 
 @pytest.fixture
@@ -189,6 +195,7 @@ def test_every_tool_is_described(tools: AssistantTools) -> None:
         "plan_day",
         "save_plan",
         "change_settings",
+        "save_review_reasons",
     ]
     for tool in tools.definitions:
         assert tool.description

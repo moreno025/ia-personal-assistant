@@ -1,5 +1,7 @@
 """Outbound adapter: conversation kept in memory, for tests and evals."""
 
+import datetime as dt
+
 from application.history import StoredMessage
 
 
@@ -16,3 +18,12 @@ class MemoryHistory:
     def add(self, question: StoredMessage, reply: StoredMessage) -> None:
         """Store a question and its reply."""
         self._messages += [question, reply]
+
+    def add_review(self, message: StoredMessage) -> None:
+        """Store the message of a review, unless its day already has one."""
+        if message.review_date and not self.has_review(message.review_date):
+            self._messages.append(message)
+
+    def has_review(self, day: dt.date) -> bool:
+        """Tell whether the message of the review of a day is stored."""
+        return any(message.review_date == day for message in self._messages)

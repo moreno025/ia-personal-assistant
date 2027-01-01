@@ -4,6 +4,7 @@ import datetime as dt
 from collections.abc import Callable
 from dataclasses import replace
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 from postgrest import SyncPostgrestClient
@@ -22,6 +23,7 @@ def task_id(number: int) -> str:
 MONDAY = Task(id=task_id(1), title="Dentista", date=dt.date(2030, 1, 14))
 TUESDAY = Task(id=task_id(2), title="Gimnasio", date=dt.date(2030, 1, 15))
 WEDNESDAY = Task(id=task_id(3), title="Compra", date=dt.date(2030, 1, 16))
+NOON = dt.datetime(2030, 1, 14, 12, 0, tzinfo=ZoneInfo("Europe/Madrid"))
 WEEK = Task(id=task_id(4), title="Leche", date=MONDAY.date, whole_week=True)
 
 
@@ -44,7 +46,7 @@ def test_finds_a_saved_task_by_its_id(tasks: TaskRepository) -> None:
 def test_unknown_id_returns_none_and_deletes_nothing(
     tasks: TaskRepository, unknown: str
 ) -> None:
-    tasks.delete(unknown)
+    tasks.delete(unknown, NOON)
 
     assert tasks.get(unknown) is None
     assert len(tasks.between(MONDAY.date, WEDNESDAY.date)) == 3
@@ -59,6 +61,7 @@ def test_every_value_is_kept(tasks: TaskRepository) -> None:
         duration_minutes=45,
         status=TaskStatus.DONE,
         times_postponed=2,
+        closed_at=NOON,
     )
 
     tasks.save(task)
@@ -90,11 +93,25 @@ def test_several_tasks_are_saved_together(tasks: TaskRepository) -> None:
 
 
 def test_deletes_only_that_task(tasks: TaskRepository) -> None:
-    tasks.delete(TUESDAY.id)
+    tasks.delete(TUESDAY.id, NOON)
 
     assert tasks.get(TUESDAY.id) is None
     found = tasks.between(MONDAY.date, WEDNESDAY.date)
     assert {task.id for task in found} == {MONDAY.id, WEDNESDAY.id}
+
+
+def test_deleted_task_is_in_no_read_and_a_late_save_does_not_bring_it_back(
+    tasks: TaskRepository,
+) -> None:
+    tasks.delete(TUESDAY.id, NOON)
+
+    tasks.save(replace(TUESDAY, title="Tarde"))
+    tasks.save_all([replace(TUESDAY, title="Tarde"), replace(MONDAY, title="Otra")])
+
+    assert tasks.get(TUESDAY.id) is None
+    assert tasks.between(TUESDAY.date, TUESDAY.date) == []
+    pending = tasks.pending_before(WEDNESDAY.date)
+    assert [task.title for task in pending] == ["Otra"]
 
 
 def test_range_includes_both_ends(tasks: TaskRepository) -> None:
@@ -135,6 +152,34 @@ def test_pending_before_a_day_has_only_what_is_overdue(tasks: TaskRepository) ->
     assert found(21) == everything | {WEEK.id}
 
 
+def test_completed_tasks_are_found_by_their_instant(tasks: TaskRepository) -> None:
+    def closed(number: int, at: dt.datetime, status: TaskStatus) -> Task:
+        return replace(MONDAY, id=task_id(number), status=status, closed_at=at)
+
+    second = dt.timedelta(seconds=1)
+    end = NOON + dt.timedelta(hours=1)
+    first = closed(11, NOON, TaskStatus.DONE)
+    last = closed(12, end - second, TaskStatus.DONE)
+    deleted = closed(13, NOON, TaskStatus.DONE)
+    tasks.save_all(
+        [
+            first,
+            last,
+            deleted,
+            closed(14, NOON - second, TaskStatus.DONE),
+            closed(15, end, TaskStatus.DONE),
+            closed(16, NOON, TaskStatus.SKIPPED),
+            closed(17, NOON, TaskStatus.PENDING),
+            replace(MONDAY, id=task_id(18), status=TaskStatus.DONE),
+        ]
+    )
+    tasks.delete(deleted.id, NOON)
+
+    found = tasks.completed_between(NOON, end)
+
+    assert sorted(found, key=lambda task: task.id) == [first, last]
+
+
 @pytest.mark.database
 def test_tasks_of_another_user_cannot_be_read_changed_or_deleted(
     supabase: SyncPostgrestClient, new_user: Callable[[], UUID]
@@ -146,10 +191,37 @@ def test_tasks_of_another_user_cannot_be_read_changed_or_deleted(
     assert other.get(MONDAY.id) is None
     assert other.between(MONDAY.date, MONDAY.date) == []
     assert other.pending_before(WEDNESDAY.date) == []
+    done = replace(TUESDAY, status=TaskStatus.DONE, closed_at=NOON)
+    owner.save(done)
+    assert other.completed_between(NOON, NOON + dt.timedelta(hours=1)) == []
     other.save(replace(MONDAY, title="Changed"))
     assert owner.get(MONDAY.id) == MONDAY
-    other.delete(MONDAY.id)
+    other.delete(MONDAY.id, NOON)
     assert owner.get(MONDAY.id) == MONDAY
+
+
+@pytest.mark.database
+def test_deleted_task_keeps_its_row_and_its_first_instant(
+    supabase: SyncPostgrestClient, new_user: Callable[[], UUID]
+) -> None:
+    user_id = new_user()
+    tasks = SupabaseTasks(supabase, user_id)
+    tasks.save_all([MONDAY, TUESDAY])
+
+    tasks.delete(MONDAY.id, NOON)
+    tasks.delete(MONDAY.id, NOON + dt.timedelta(hours=1))
+
+    response = (
+        supabase.table("tasks")
+        .select("title,deleted_at")
+        .eq("user_id", str(user_id))
+        .order("date")
+        .execute()
+    )
+    assert response.data == [
+        {"title": "Dentista", "deleted_at": "2030-01-14T11:00:00+00:00"},
+        {"title": "Gimnasio", "deleted_at": None},
+    ]
 
 
 @pytest.mark.database

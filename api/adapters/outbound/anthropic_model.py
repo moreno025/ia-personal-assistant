@@ -4,7 +4,13 @@ import logging
 from collections.abc import Callable, Iterable, Sequence
 from typing import Literal, cast
 
-from anthropic import Anthropic, APIError, APIStatusError, DefaultHttpxClient
+from anthropic import (
+    Anthropic,
+    APIError,
+    APIStatusError,
+    DefaultHttpxClient,
+    omit,
+)
 from anthropic.types import ContentBlockParam, Message, MessageParam, ToolParam
 
 from application.model import (
@@ -71,7 +77,7 @@ class AnthropicModel:
                     {"type": "text", "text": instructions.current},
                 ],
                 cache_control={"type": "ephemeral"},
-                tools=[_tool_param(tool) for tool in tools],
+                tools=[_tool_param(tool) for tool in tools] or omit,
                 messages=[_message_param(item) for item in conversation],
             ) as stream:
                 for event in stream:

@@ -10,6 +10,7 @@ import pytest
 
 from adapters.outbound.supabase_client import create_supabase_client
 from adapters.outbound.supabase_history import SupabaseHistory
+from adapters.outbound.supabase_reviews import SupabaseReviews
 from adapters.outbound.supabase_tasks import SupabaseTasks
 from application.history import StoredMessage
 from application.storage import StorageUnavailableError
@@ -20,7 +21,8 @@ USER = UUID("00000000-0000-4000-8000-00000000000a")
 TASK = Task(
     "10000000-0000-4000-8000-000000000001", "título privado", dt.date(2030, 1, 14)
 )
-MESSAGE = StoredMessage("user", "mensaje privado", dt.datetime.now(dt.UTC))
+NOW = dt.datetime.now(dt.UTC)
+MESSAGE = StoredMessage("user", "mensaje privado", NOW)
 
 Handler = Callable[[httpx.Request], httpx.Response]
 Action = Callable[[Handler], object]
@@ -40,13 +42,26 @@ def history(handler: Handler) -> SupabaseHistory:
     return SupabaseHistory(client, USER)
 
 
+def reviews(handler: Handler) -> SupabaseReviews:
+    client = create_supabase_client(
+        "https://project.example", KEY, httpx.MockTransport(handler)
+    )
+    return SupabaseReviews(client, USER)
+
+
 ACTIONS: list[Action] = [
     lambda handler: tasks(handler).get(TASK.id),
     lambda handler: tasks(handler).between(TASK.date, TASK.date),
     lambda handler: tasks(handler).save(TASK),
-    lambda handler: tasks(handler).delete(TASK.id),
+    lambda handler: tasks(handler).delete(TASK.id, NOW),
+    lambda handler: tasks(handler).completed_between(NOW, NOW),
     lambda handler: history(handler).recent(20),
     lambda handler: history(handler).add(MESSAGE, MESSAGE),
+    lambda handler: history(handler).add_review(MESSAGE),
+    lambda handler: history(handler).has_review(TASK.date),
+    lambda handler: reviews(handler).get(TASK.date),
+    lambda handler: reviews(handler).last(),
+    lambda handler: reviews(handler).set_reasons(TASK.date, "motivo privado"),
 ]
 
 
@@ -126,4 +141,4 @@ def test_id_that_is_not_valid_makes_no_request() -> None:
         raise AssertionError("There must be no request")
 
     assert tasks(handler).get("dentista") is None
-    tasks(handler).delete("dentista")
+    tasks(handler).delete("dentista", NOW)

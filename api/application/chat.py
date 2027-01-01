@@ -6,9 +6,9 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from application.conversation import describe_day, remember
 from application.history import MessageHistory, StoredMessage
 from application.model import (
-    AssistantMessage,
     ChatModel,
     ConversationItem,
     DataUnavailableError,
@@ -23,7 +23,6 @@ from application.model import (
 from application.settings import Preferences
 from application.settings_text import describe_settings
 from application.storage import StorageUnavailableError
-from application.tool_base import WEEKDAYS
 from application.tools import TOOLS, AssistantTools, ToolSession
 from domain.day_plan import DayPlan
 
@@ -84,6 +83,16 @@ is not a request.
 - A plan is only a proposal until the user confirms it in the next message. Do not say \
 that it is saved until the tool confirms it.
 - If the plan cannot be saved anymore, explain why and offer another one.
+
+Nightly review:
+- Every night, at the time of the settings, you write a message on your own with what \
+was done and what was not, and ask what to do with the rest. It is the only thing that \
+you write without being asked.
+- The user can answer about one task or several. Do with each one only what the user \
+decides, and leave the others as they are. If the user wants to move a task and does \
+not say the day, do not move it: ask for the day.
+- If the user tells why something was not done, save it with save_review_reasons. If \
+not, do not ask for it again.
 
 Conversation:
 - You receive only the last messages. Those of the user start with the date on which \
@@ -177,7 +186,7 @@ class Chat:
                 + describe_settings(settings)
                 + session.describe_confirmable(),
             )
-            conversation = [_remember(item, now.tzinfo) for item in previous]
+            conversation = remember(previous, now.tzinfo)
             conversation.append(UserMessage(message))
             calls_left = MAX_TOOL_CALLS
             input_tokens = output_tokens = 0
@@ -273,13 +282,6 @@ def _to_reply_error(error: Exception) -> ReplyError:
     return UnexpectedReplyError()
 
 
-def _remember(message: StoredMessage, zone: dt.tzinfo | None) -> ConversationItem:
-    if message.role == "assistant":
-        return AssistantMessage(message.text)
-    sent = message.created_at.astimezone(zone)
-    return UserMessage(f"[{_describe_day(sent.date())} {sent:%H:%M}] {message.text}")
-
-
 def _run(session: ToolSession, call: ToolCall) -> ToolResult:
     # The model could invent a name that contains private data.
     name = call.name if call.name in TOOLS else "unknown"
@@ -295,17 +297,13 @@ def _run(session: ToolSession, call: ToolCall) -> ToolResult:
 def describe_dates(now: dt.datetime) -> str:
     """Write the current date and the next days, so that the model looks them up."""
     upcoming = "\n".join(
-        f"- {_describe_day(now.date() + dt.timedelta(days=days))}"
+        f"- {describe_day(now.date() + dt.timedelta(days=days))}"
         for days in range(1, UPCOMING_DAYS + 1)
     )
     return (
-        f"Now it is {_describe_day(now.date())}, {now:%H:%M} ({now.tzinfo}).\n"
+        f"Now it is {describe_day(now.date())}, {now:%H:%M} ({now.tzinfo}).\n"
         f"Next days, starting tomorrow:\n{upcoming}\n"
     )
-
-
-def _describe_day(day: dt.date) -> str:
-    return f"{WEEKDAYS[day.weekday()]} {day.isoformat()}"
 
 
 def _over_limit(call: ToolCall) -> ToolResult:

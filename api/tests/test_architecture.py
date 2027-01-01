@@ -29,12 +29,14 @@ def forbidden_imports(layer: str, source: str) -> set[str]:
         return packages & {
             "adapters",
             "config",
+            "cron",
             "main",
             "anthropic",
             "fastapi",
             "httpx",
             "jwt",
             "postgrest",
+            "vercel",
         }
     raise ValueError(f"Unknown layer: {layer}")
 
@@ -67,6 +69,7 @@ def test_layer_respects_its_boundaries(layer: str) -> None:
         ("application", "from fastapi import FastAPI", {"fastapi"}),
         ("application", "from postgrest import APIError", {"postgrest"}),
         ("application", "import jwt", {"jwt"}),
+        ("application", "from vercel.schedules import schedule", {"vercel"}),
     ],
 )
 def test_forbidden_imports_are_detected(
