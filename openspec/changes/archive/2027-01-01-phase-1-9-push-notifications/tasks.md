@@ -38,9 +38,13 @@ The user runs every step marked with (user): keys, Vercel, merges and every comm
 - [x] 5.3 (user) With the local app on the desktop, turn the notifications on, send a test and run `cron.py` with a chosen time and the app closed; verify that one notification arrives, that running it again sends none, and that pressing it shows the review
 - [x] 5.4 Check the panel in the browser at 390 and 1440 pixels, in both themes and both languages; verify that nothing is cut off
 - [x] 5.5 (user) Apply the migration to the hosted database, create the pair of keys of production and add both variables to Vercel; verify that the published app still works
-- [ ] 5.6 With the permission of the user, push and open the pull request; verify that both checks pass, and the user merges it
-- [ ] 5.7 (user) Turn the notifications on in the installed app of the iPhone, send a test and lock the phone at once; verify that it arrives on the locked screen, with the right text
+- [x] 5.6 With the permission of the user, push and open the pull request; verify that both checks pass, and the user merges it
+- [x] 5.7 (user) Turn the notifications on in the installed app of the iPhone, send a test and lock the phone at once; verify that it arrives on the locked screen, with the right text
 - [ ] 5.8 (user) Wait for the review of that night with the app closed on the iPhone; verify that one notification arrives, that no other one arrives in the next 20 minutes and that pressing it opens the review. Note the result in `design.md`
+
+## Accepted without proof
+
+On January 1, 2027, the user closed the phase without 5.8, which stays open because it was not proved. A test sent from the published app did arrive on the locked iPhone. If the notification of a real night fails, it is corrected in a new change.
 
 ## Workflow follow-up
 
