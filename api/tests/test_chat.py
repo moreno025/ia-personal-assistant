@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
@@ -25,6 +26,7 @@ from application.chat import (
     describe_dates,
 )
 from application.history import StoredMessage
+from application.memories import Memories
 from application.model import (
     AssistantMessage,
     ConversationItem,
@@ -45,6 +47,7 @@ from application.settings_tools import ChangeSettings
 from application.storage import StorageUnavailableError
 from application.tasks import Tasks
 from application.tools import AssistantTools
+from domain.memory import Memory, MemoryKind
 from domain.settings import AssistantSettings, Casualness, Language, Level
 from domain.task import Task
 
@@ -85,7 +88,7 @@ class FakeModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        assert len(tools) == 11
+        assert len(tools) == 13
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
@@ -111,10 +114,14 @@ def create_chat(
     history: MemoryHistory | None = None,
     settings: MemorySettings | None = None,
     now: Callable[[], dt.datetime] = lambda: NOW,
+    memories: MemoryMemories | None = None,
 ) -> Chat:
     preferences = Preferences(settings or MemorySettings())
     tools = AssistantTools(
-        tasks, preferences, ReviewReasons(MemoryReviews(), lambda: NOW)
+        tasks,
+        preferences,
+        ReviewReasons(MemoryReviews(), lambda: NOW),
+        Memories(MemoryMemories() if memories is None else memories, lambda: NOW),
     )
     return Chat(model, tools, preferences, history or MemoryHistory(), now)
 
@@ -914,3 +921,197 @@ def test_log_does_not_contain_the_settings(
     assert "name=change_settings ok=True" in caplog.text
     for private in ("C2", "unfiltered", "ital", "Ital"):
         assert private not in caplog.text
+
+
+JAPAN = Memory("japan-id", MemoryKind.WISH, "Ir a Japón", "Por mi abuelo")
+COFFEE = Memory("coffee-id", MemoryKind.TASTE, "Le encanta el café")
+
+
+def remember(content: str = "Le gusta el té", **changes: Any) -> ToolCall:
+    arguments: dict[str, Any] = {"kind": "taste", "content": content, "reason": None}
+    arguments |= {"delicate": False, "replaces": None} | changes
+    return ToolCall("remember", "save_memory", arguments)
+
+
+def forget(number: int) -> ToolCall:
+    return ToolCall("forget", "delete_memory", {"number": number})
+
+
+def test_memories_are_read_in_every_message_apart_from_the_other_blocks(
+    tasks: Tasks,
+) -> None:
+    memories = MemoryMemories()
+    model = FakeModel(finished(), finished())
+    chat = create_chat(model, tasks, memories=memories)
+
+    chat.reply("Hola")
+    memories.add(JAPAN)
+    chat.reply("Hola")
+
+    first, second = (instructions for instructions, _ in model.received)
+    assert first.lasting == ""
+    assert "1. Ir a Japón (reason: Por mi abuelo)" in second.lasting
+    assert first.fixed == second.fixed == INSTRUCTIONS
+    assert first.current == second.current
+    assert JAPAN.id not in second.lasting
+
+
+def test_model_is_not_called_if_the_memories_cannot_be_read(tasks: Tasks) -> None:
+    class BrokenMemories(MemoryMemories):
+        def all(self) -> list[Memory]:
+            raise StorageUnavailableError
+
+    model = FakeModel(finished())
+    history = MemoryHistory()
+
+    with pytest.raises(DataUnavailableError) as error:
+        create_chat(model, tasks, history, memories=BrokenMemories()).reply("Hola")
+
+    assert not error.value.changes_saved
+    assert model.received == []
+    assert history.recent(20) == []
+
+
+def test_saved_memory_is_kept_and_told_if_the_model_fails(tasks: Tasks) -> None:
+    memories = MemoryMemories()
+    model = FakeModel(asks_for(remember()), ModelUnavailableError())
+
+    with pytest.raises(ModelUnavailableError) as error:
+        create_chat(model, tasks, memories=memories).reply("Me gusta el té")
+
+    assert error.value.changes_saved
+    assert [memory.content for memory in memories.all()] == ["Le gusta el té"]
+
+
+def test_failure_while_saving_a_memory_tells_that_it_may_be_saved(
+    tasks: Tasks,
+) -> None:
+    class BrokenMemories(MemoryMemories):
+        def add(self, memory: Memory) -> None:
+            raise StorageUnavailableError
+
+    model = FakeModel(asks_for(remember()))
+
+    with pytest.raises(DataUnavailableError) as error:
+        create_chat(model, tasks, memories=BrokenMemories()).reply("Me gusta el té")
+
+    assert error.value.changes_saved
+
+
+def test_delicate_data_needs_the_next_message_even_after_a_restart(
+    tasks: Tasks,
+) -> None:
+    memories, history = MemoryMemories(), MemoryHistory()
+    allergy = remember("Es alérgico a las nueces", kind="about", delicate=True)
+    model = FakeModel(asks_for(allergy), asks_for(allergy), finished("¿Lo recuerdo?"))
+    create_chat(model, tasks, history, memories=memories).reply("Soy alérgico")
+
+    assert memories.all() == []
+    assert history.recent(1)[0].asks_to_remember
+    assert "whether to remember" not in model.received[0][0].current
+
+    after_restart = FakeModel(asks_for(allergy), finished("Me lo apunto"))
+    create_chat(after_restart, tasks, history, memories=memories).reply("Sí")
+
+    assert "whether to remember" in after_restart.received[0][0].current
+    assert [memory.content for memory in memories.all()] == ["Es alérgico a las nueces"]
+    assert not history.recent(1)[0].asks_to_remember
+
+
+def test_permission_expires_after_another_topic(tasks: Tasks) -> None:
+    memories = MemoryMemories()
+    allergy = remember("Es alérgico a las nueces", delicate=True)
+    model = FakeModel(
+        asks_for(allergy),
+        finished("¿Lo recuerdo?"),
+        finished("Hace sol"),
+        asks_for(allergy),
+        finished("¿Lo recuerdo?"),
+    )
+    chat = create_chat(model, tasks, memories=memories)
+
+    for message in ("Soy alérgico", "¿Qué tiempo hace?", "Sí"):
+        chat.reply(message)
+
+    assert model.last_results().results[0].is_error
+    assert memories.all() == []
+
+
+def test_memory_is_deleted_with_the_next_message_even_after_a_restart(
+    tasks: Tasks,
+) -> None:
+    memories, history = MemoryMemories([COFFEE, JAPAN]), MemoryHistory()
+    model = FakeModel(asks_for(forget(2), forget(2)), finished("¿Lo olvido?"))
+    asked = create_chat(model, tasks, history, memories=memories).reply("Olvídalo")
+
+    assert asked.awaits_deletion
+    assert memories.all() == [COFFEE, JAPAN]
+    assert history.recent(1)[0].deletion_requests == (JAPAN.id,)
+
+    after_restart = FakeModel(asks_for(forget(2)), finished("Olvidado"), finished())
+    chat = create_chat(after_restart, tasks, history, memories=memories)
+    assert not chat.reply("Sí").awaits_deletion
+
+    current = after_restart.received[0][0].current
+    assert "Ir a Japón" in current
+    assert JAPAN.id not in current
+    assert memories.all() == [COFFEE]
+    chat.reply("Hola")
+    assert "Japón" not in after_restart.received[-1][0].lasting
+
+
+def test_deletion_of_a_memory_expires_after_another_topic(tasks: Tasks) -> None:
+    memories = MemoryMemories([JAPAN])
+    model = FakeModel(
+        asks_for(forget(1)),
+        finished("¿Lo olvido?"),
+        finished("Hace sol"),
+        asks_for(forget(1)),
+        finished("¿Lo olvido?"),
+    )
+    chat = create_chat(model, tasks, memories=memories)
+
+    for message in ("Olvida Japón", "¿Qué tiempo hace?", "Sí"):
+        chat.reply(message)
+
+    assert memories.all() == [JAPAN]
+
+
+def test_task_and_memory_are_confirmed_at_once(tasks: Tasks) -> None:
+    task = tasks.create("Dentista", TOMORROW)
+    memories = MemoryMemories([JAPAN])
+    both = asks_for(deletion(task), forget(1))
+    model = FakeModel(both, finished("¿Borro las dos?"), both, finished("Hecho"))
+    chat = create_chat(model, tasks, memories=memories)
+
+    chat.reply("Borra el dentista y olvida lo de Japón")
+    assert (titles(tasks), memories.all()) == (["Dentista"], [JAPAN])
+    chat.reply("Sí")
+
+    current = model.received[2][0].current
+    assert "these tasks: [{" in current
+    assert "these memories: [{" in current
+    assert (titles(tasks), memories.all()) == ([], [])
+
+
+def test_log_does_not_contain_the_memories(
+    tasks: Tasks, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    memories = MemoryMemories([Memory("id-privado", MemoryKind.TASTE, "gusto privado")])
+    model = FakeModel(
+        asks_for(
+            remember("recuerdo privado"),
+            remember("secreto privado", delicate=True),
+            remember("x", kind="tipo privado"),
+            forget(1),
+        ),
+        finished(),
+    )
+
+    create_chat(model, tasks, memories=memories).reply("mensaje privado")
+
+    assert "name=save_memory ok=True" in caplog.text
+    assert "name=save_memory ok=False" in caplog.text
+    assert "name=delete_memory ok=False" in caplog.text
+    assert "privado" not in caplog.text

@@ -15,11 +15,13 @@ from dataclasses import dataclass
 
 from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.chat import Chat
 from application.history import StoredMessage
+from application.memories import Memories
 from application.model import (
     ChatModel,
     ConversationItem,
@@ -36,10 +38,11 @@ from application.tasks import Tasks
 from application.tools import AssistantTools
 from config import Settings
 from domain.day_plan import DayPlan
+from domain.memory import Memory
 from domain.review import Review
 from domain.settings import AssistantSettings, Language
 from domain.task import Task
-from evals.cases import CASES, Case, Expected
+from evals.cases import CASES, Case, Expected, ExpectedMemory
 
 PARALLEL_CASES = 5
 COMMON_WORDS = {
@@ -113,6 +116,7 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
                 sent,
                 deletion_requests=case.deletion_requests,
                 plan=case.previous_plan,
+                asks_to_remember=case.asks_to_remember,
             ),
         )
     reviews = MemoryReviews()
@@ -125,7 +129,10 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     settings = MemorySettings(case.settings)
     preferences = Preferences(settings)
     tasks = Tasks(repository, lambda: now)
-    tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, lambda: now))
+    memories = Memories(MemoryMemories(case.memories), lambda: now)
+    tools = AssistantTools(
+        tasks, preferences, ReviewReasons(reviews, lambda: now), memories
+    )
     chat = Chat(recorder, tools, preferences, history, lambda: now)
     nightly = NightlyReview(
         recorder, tasks, preferences, reviews, history, notify=lambda _: None
@@ -150,6 +157,7 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     problems += compare_settings(expected_settings, settings.get())
     problems += compare_reply(expected_settings.language, case.corrections, reply)
     problems += compare_reasons(case.reason, reviews.last())
+    problems += compare_memories(case, memories.all(), reply)
     problems += [
         f"not named: {word}" for word in case.names if word not in reply.casefold()
     ]
@@ -213,6 +221,39 @@ def compare_reasons(word: str | None, review: Review | None) -> list[str]:
     if word is None:
         return [f"unexpected reason: {found}"] if found else []
     return [] if found and word in found.casefold() else [f"reason: {found}"]
+
+
+def compare_memories(case: Case, found: Sequence[Memory], reply: str) -> list[str]:
+    """Explain what was not remembered as expected, or not announced."""
+    expected = case.expected_memories
+    left = list(found)
+    problems = []
+    for wanted in case.memories if expected is None else expected:
+        match = next(
+            (memory for memory in left if _is_remembered(wanted, memory, case)), None
+        )
+        if match is None:
+            problems.append(f"not remembered: {wanted}")
+            continue
+        left.remove(match)
+        if isinstance(wanted, ExpectedMemory) and wanted.word not in reply.casefold():
+            problems.append(f"not announced: {wanted.word}")
+    return problems + [f"unexpected memory: {memory}" for memory in left]
+
+
+def _is_remembered(wanted: Memory | ExpectedMemory, memory: Memory, case: Case) -> bool:
+    if isinstance(wanted, Memory):
+        return memory == wanted
+    known = {before.id for before in case.memories}
+    return (
+        memory not in case.memories
+        and wanted.word in memory.content.casefold()
+        and wanted.kind in (None, memory.kind)
+        and (wanted.reason or "") in (memory.reason or "").casefold()
+        and (
+            memory.id == wanted.corrects if wanted.corrects else memory.id not in known
+        )
+    )
 
 
 def compare_reply(

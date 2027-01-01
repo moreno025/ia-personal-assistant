@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from adapters.inbound.http_memories import create_memories_router
 from adapters.inbound.http_push import create_push_router
 from adapters.inbound.http_settings import create_settings_router
 from adapters.inbound.http_tasks import create_tasks_router
@@ -22,6 +23,7 @@ from application.access import (
     SessionsUnavailableError,
 )
 from application.chat import Chat, ChatEvent, IncompleteReplyError, TextWritten
+from application.memories import Memories
 from application.model import DataUnavailableError, ReplyError
 from application.notifications import Notifications
 from application.settings import Preferences
@@ -179,6 +181,7 @@ def create_app(
     access: Access,
     tasks: Tasks,
     preferences: Preferences,
+    memories: Memories,
     notifications: Notifications,
     push_public_key: str,
 ) -> FastAPI:
@@ -236,6 +239,7 @@ def create_app(
 
     private.include_router(create_tasks_router(tasks))
     private.include_router(create_settings_router(preferences))
+    private.include_router(create_memories_router(memories))
     private.include_router(create_push_router(notifications, push_public_key))
     app.include_router(private)
     return app

@@ -6,6 +6,14 @@ from collections.abc import Iterable
 from pydantic import ValidationError
 
 from application.day_plan import DayPlanner, InvalidPlanError
+from application.memories import Memories, MemoryNotFoundError
+from application.memory_text import NumberedMemories, describe_memory
+from application.memory_tools import (
+    DeleteMemory,
+    ForgettingNotConfirmedError,
+    PermissionToRememberError,
+    SaveMemory,
+)
 from application.model import ToolCall, ToolDefinition, ToolResult
 from application.plan_tools import (
     PlanDay,
@@ -31,6 +39,7 @@ from application.task_tools import (
 from application.tasks import TaskNotFoundError, Tasks
 from application.tool_base import Tool, ToolContext, describe_task, to_json
 from domain.day_plan import DayPlan
+from domain.memory import InvalidMemoryError
 from domain.review import InvalidReasonError
 from domain.settings import InvalidSettingsError
 from domain.task import InvalidTaskError
@@ -49,6 +58,8 @@ TOOLS: dict[str, type[Tool]] = {
         SavePlan,
         ChangeSettings,
         SaveReviewReasons,
+        SaveMemory,
+        DeleteMemory,
     )
 }
 
@@ -62,7 +73,7 @@ class ToolSession:
 
     @property
     def deletion_requests(self) -> tuple[str, ...]:
-        """Return the tasks that the user must confirm in the next message."""
+        """Return the tasks and memories whose deletion waits for the next message."""
         return tuple(self._context.deletion_requests)
 
     @property
@@ -70,13 +81,29 @@ class ToolSession:
         """Return the plan that the user can confirm in the next message."""
         return self._context.proposed_plan
 
+    @property
+    def asks_to_remember(self) -> bool:
+        """Tell whether the next message can allow remembering something delicate."""
+        return self._context.asks_to_remember
+
+    def describe_memories(self) -> str:
+        """Write what is remembered of the user, or nothing."""
+        return self._context.remembered.describe()
+
     def describe_confirmable(self) -> str:
-        """Write the deletions and the plan that this message can confirm, if any."""
-        return self._describe_deletions() + self._describe_pending_plan()
+        """Write what this message can confirm, if there is anything."""
+        return (
+            self._describe_deletions()
+            + self._describe_forgetting()
+            + self._describe_permission()
+            + self._describe_pending_plan()
+        )
 
     def _describe_deletions(self) -> str:
         waiting = []
         for task_id in sorted(self._context.confirmable):
+            if self._context.remembered.number_of(task_id):
+                continue
             try:
                 waiting.append(describe_task(self._context.tasks.find(task_id)))
             except TaskNotFoundError:
@@ -87,6 +114,33 @@ class ToolSession:
             "Your previous reply asked the user to confirm the deletion of these "
             f"tasks: {to_json(waiting)}. If the new message confirms it, call "
             "delete_task with their id. If not, do not delete them.\n"
+        )
+
+    def _describe_forgetting(self) -> str:
+        remembered = self._context.remembered
+        numbers = sorted(
+            number
+            for memory_id in self._context.confirmable
+            if (number := remembered.number_of(memory_id))
+        )
+        if not numbers:
+            return ""
+        waiting = [
+            describe_memory(number, remembered.find(number)) for number in numbers
+        ]
+        return (
+            "Your previous reply asked the user to confirm the deletion of these "
+            f"memories: {to_json(waiting)}. If the new message confirms it, call "
+            "delete_memory with their number. If not, do not delete them.\n"
+        )
+
+    def _describe_permission(self) -> str:
+        if not self._context.may_remember_delicate:
+            return ""
+        return (
+            "Your previous reply asked the user whether to remember something "
+            "delicate. If the new message agrees, call save_memory with it. If not, do "
+            "not save it.\n"
         )
 
     def _describe_pending_plan(self) -> str:
@@ -122,6 +176,10 @@ class ToolSession:
             PlanNotConfirmedError,
             InvalidSettingsError,
             InvalidReasonError,
+            InvalidMemoryError,
+            MemoryNotFoundError,
+            PermissionToRememberError,
+            ForgettingNotConfirmedError,
         ) as error:
             return _error(call, str(error))
         except Exception:
@@ -138,21 +196,29 @@ class AssistantTools:
     """Describe the tools to the model and start a session for each message."""
 
     def __init__(
-        self, tasks: Tasks, preferences: Preferences, reasons: ReviewReasons
+        self,
+        tasks: Tasks,
+        preferences: Preferences,
+        reasons: ReviewReasons,
+        memories: Memories,
     ) -> None:
         self._tasks = tasks
         self._preferences = preferences
         self._reasons = reasons
+        self._memories = memories
         self._planner = DayPlanner(tasks)
         self.definitions = [_define(tool) for tool in TOOLS.values()]
 
     def start(
-        self, confirmable: Iterable[str] = (), pending_plan: DayPlan | None = None
+        self,
+        confirmable: Iterable[str] = (),
+        pending_plan: DayPlan | None = None,
+        may_remember_delicate: bool = False,
     ) -> ToolSession:
         """Create a session in which the model has not seen any task yet.
 
-        Only the tasks in `confirmable` can be deleted, and only `pending_plan` can
-        be saved.
+        Only the tasks and memories in `confirmable` can be deleted, and only
+        `pending_plan` can be saved. The memories are read now.
         """
         return ToolSession(
             ToolContext(
@@ -160,8 +226,11 @@ class AssistantTools:
                 self._planner,
                 self._preferences,
                 self._reasons,
+                self._memories,
+                NumberedMemories(self._memories.all()),
                 pending_plan=pending_plan,
                 confirmable=frozenset(confirmable),
+                may_remember_delicate=may_remember_delicate,
             )
         )
 

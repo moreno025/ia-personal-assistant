@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(71);
+select plan(84);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000a', 'ana@example.com'),
@@ -20,6 +20,9 @@ insert into public.reviews (user_id, date, done, pending, overdue, reasons) valu
 insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, language) values
   ('00000000-0000-4000-8000-00000000000a', 'https://push.example.com/ana', 'x', 'x', 'es'),
   ('00000000-0000-4000-8000-00000000000b', 'https://push.example.com/blas', 'x', 'x', 'es');
+insert into public.memories (id, user_id, kind, content) values
+  ('20000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000a', 'taste', 'Ana'),
+  ('20000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000b', 'taste', 'Blas');
 
 -- Public roles, as the migration leaves them.
 select is(
@@ -41,6 +44,7 @@ select throws_ok('select * from public.messages', '42501', null, 'anon cannot re
 select throws_ok('select * from public.settings', '42501', null, 'anon cannot read settings');
 select throws_ok('select * from public.reviews', '42501', null, 'anon cannot read reviews');
 select throws_ok('select * from public.push_subscriptions', '42501', null, 'anon cannot read devices');
+select throws_ok('select * from public.memories', '42501', null, 'anon cannot read memories');
 reset role;
 set local role authenticated;
 select throws_ok('select * from public.tasks', '42501', null, 'a session cannot read tasks');
@@ -48,11 +52,12 @@ select throws_ok('select * from public.messages', '42501', null, 'a session cann
 select throws_ok('select * from public.settings', '42501', null, 'a session cannot read settings');
 select throws_ok('select * from public.reviews', '42501', null, 'a session cannot read reviews');
 select throws_ok('select * from public.push_subscriptions', '42501', null, 'a session cannot read devices');
+select throws_ok('select * from public.memories', '42501', null, 'a session cannot read memories');
 reset role;
 
 -- A grant added by mistake: Ana must reach only her own rows.
 grant all on public.tasks, public.messages, public.settings, public.reviews,
-  public.push_subscriptions to authenticated;
+  public.push_subscriptions, public.memories to authenticated;
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "00000000-0000-4000-8000-00000000000a"}';
 
@@ -62,6 +67,7 @@ select results_eq('select language from public.settings', array['en'], 'reads on
 select results_eq('select reasons from public.reviews', array['Ana'], 'reads only her reviews');
 select results_eq('select endpoint from public.push_subscriptions',
   array['https://push.example.com/ana'], 'reads only her devices');
+select results_eq('select content from public.memories', array['Ana'], 'reads only her memories');
 select lives_ok(
   $$insert into public.tasks (id, user_id, title, date) values
     (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'Otra', '2030-01-14')$$,
@@ -101,16 +107,25 @@ select throws_ok(
 select throws_ok(
   $$update public.push_subscriptions set user_id = '00000000-0000-4000-8000-00000000000b'$$,
   '42501', null, 'cannot give her devices to another user');
+select throws_ok(
+  $$insert into public.memories (id, user_id, kind, content) values
+    (gen_random_uuid(), '00000000-0000-4000-8000-00000000000b', 'taste', 'Otra')$$,
+  '42501', null, 'cannot create memories of another user');
+select throws_ok(
+  $$update public.memories set user_id = '00000000-0000-4000-8000-00000000000b'$$,
+  '42501', null, 'cannot give her memories to another user');
 update public.tasks set title = 'Changed';
 update public.messages set content = 'Changed';
 update public.settings set language = 'it';
 update public.reviews set reasons = 'Changed';
 update public.push_subscriptions set language = 'en';
+update public.memories set content = 'Changed';
 delete from public.tasks;
 delete from public.messages;
 delete from public.settings;
 delete from public.reviews;
 delete from public.push_subscriptions;
+delete from public.memories;
 reset role;
 
 select results_eq('select title from public.tasks where user_id = ''00000000-0000-4000-8000-00000000000b''',
@@ -123,6 +138,8 @@ select results_eq('select reasons from public.reviews where user_id = ''00000000
   array['Blas'], 'cannot change or delete the reviews of another user');
 select results_eq('select language from public.push_subscriptions where user_id = ''00000000-0000-4000-8000-00000000000b''',
   array['es'], 'cannot change or delete the devices of another user');
+select results_eq('select content from public.memories where user_id = ''00000000-0000-4000-8000-00000000000b''',
+  array['Blas'], 'cannot change or delete the memories of another user');
 select is(
   has_table_privilege('service_role', 'public.settings', 'select')
     and has_table_privilege('service_role', 'public.settings', 'insert')
@@ -146,6 +163,18 @@ select is(
     and has_table_privilege('service_role', 'public.push_subscriptions', 'update')
     and has_table_privilege('service_role', 'public.push_subscriptions', 'delete'),
   true, 'the API reads, saves and deletes devices');
+select is(
+  has_table_privilege('service_role', 'public.memories', 'select')
+    and has_table_privilege('service_role', 'public.memories', 'insert')
+    and has_table_privilege('service_role', 'public.memories', 'delete'),
+  true, 'the API reads, saves and deletes memories');
+select is(
+  (select array_agg(column_name::text order by column_name::text)
+    from information_schema.column_privileges
+    where table_schema = 'public' and table_name = 'memories'
+      and grantee = 'service_role' and privilege_type = 'UPDATE'),
+  array['content', 'kind', 'reason', 'updated_at'],
+  'the API cannot change the owner or the identifier of a memory');
 
 -- The shape of the rows.
 select throws_ok(
@@ -261,6 +290,24 @@ select throws_ok(
   $$update public.push_subscriptions set endpoint = 'http://push.example.com/' || id$$,
   '23514', null, 'rejects an address that is not secure');
 
+-- What the assistant remembers.
+select throws_ok(
+  $$insert into public.memories (id, user_id, kind, content) values
+    (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'other', 'x')$$,
+  '23514', null, 'rejects an unknown kind of memory');
+select lives_ok(
+  $$insert into public.memories (id, user_id, kind, content) values
+    ('20000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000a', 'wish', 'x')$$,
+  'accepts the identifier of a memory of another user');
+select lives_ok(
+  $$insert into public.messages (user_id, role, content, asks_to_remember) values
+    ('00000000-0000-4000-8000-00000000000a', 'assistant', 'x', true)$$,
+  'accepts a reply that asks to remember something');
+select throws_ok(
+  $$insert into public.messages (user_id, role, content, asks_to_remember) values
+    ('00000000-0000-4000-8000-00000000000a', 'user', 'x', true)$$,
+  '23514', null, 'rejects a message of the user that asks to remember something');
+
 -- The rows that the previous version writes, without the new columns.
 select results_eq(
   $$select review_time from public.settings
@@ -272,6 +319,10 @@ select lives_ok(
     ('00000000-0000-4000-8000-00000000000a', 'assistant', 'x'),
     ('00000000-0000-4000-8000-00000000000a', 'assistant', 'x')$$,
   'accepts any number of messages that are not a review');
+select results_eq(
+  $$select asks_to_remember from public.messages
+    where user_id = '00000000-0000-4000-8000-00000000000b' and content = 'Blas'$$,
+  array[false], 'messages saved without the column do not ask to remember');
 select lives_ok(
   $$insert into public.tasks (id, user_id, title, date, status) values
     (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a', 'x', '2030-01-14', 'done')$$,

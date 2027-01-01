@@ -11,7 +11,13 @@ from anthropic import (
     DefaultHttpxClient,
     omit,
 )
-from anthropic.types import ContentBlockParam, Message, MessageParam, ToolParam
+from anthropic.types import (
+    ContentBlockParam,
+    Message,
+    MessageParam,
+    TextBlockParam,
+    ToolParam,
+)
 
 from application.model import (
     AssistantMessage,
@@ -66,16 +72,8 @@ class AnthropicModel:
                 model=self._model,
                 max_tokens=MAX_TOKENS,
                 output_config={"effort": "low"},
-                # The first mark covers the tools and the fixed text, and lasts between
-                # messages. The second one covers the conversation of this message.
-                system=[
-                    {
-                        "type": "text",
-                        "text": instructions.fixed,
-                        "cache_control": {"type": "ephemeral"},
-                    },
-                    {"type": "text", "text": instructions.current},
-                ],
+                system=_system_param(instructions),
+                # The mark of the conversation, which only this message uses.
                 cache_control={"type": "ephemeral"},
                 tools=[_tool_param(tool) for tool in tools] or omit,
                 messages=[_message_param(item) for item in conversation],
@@ -161,6 +159,19 @@ def _outcome(stop_reason: str | None) -> Literal["finished", "tools", "incomplet
     if stop_reason == "tool_use":
         return "tools"
     return "incomplete"
+
+
+def _system_param(instructions: Instructions) -> list[TextBlockParam]:
+    """Write the instructions with a cache mark after each part that is repeated.
+
+    The first mark also covers the tools. The provider rejects an empty block.
+    """
+    repeated: list[TextBlockParam] = [
+        {"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}
+        for text in (instructions.fixed, instructions.lasting)
+        if text
+    ]
+    return [*repeated, {"type": "text", "text": instructions.current}]
 
 
 def _tool_param(tool: ToolDefinition) -> ToolParam:

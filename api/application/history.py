@@ -11,9 +11,12 @@ from domain.day_plan import DayPlan
 class StoredMessage:
     """A message of the user or a reply, with the instant at which it was saved.
 
-    `deletion_requests` has the tasks that a reply asked to delete, which wait for the
-    confirmation of the user, and `plan` the one that a reply proposed. `review_date`
-    is the day that the message of a review talks about: it has no question.
+    `deletion_requests` has the tasks and memories that a reply asked to delete, which
+    wait for the confirmation of the user, and `plan` the one that a reply proposed.
+    `review_date` is the day that the message of a review talks about: it has no
+    question.
+    `asks_to_remember` tells that a reply asked for permission to remember something
+    delicate, which only the next message can give.
     """
 
     role: Literal["user", "assistant"]
@@ -24,6 +27,7 @@ class StoredMessage:
     deletion_requests: tuple[str, ...] = ()
     plan: DayPlan | None = None
     review_date: dt.date | None = None
+    asks_to_remember: bool = False
 
 
 class MessageHistory(Protocol):

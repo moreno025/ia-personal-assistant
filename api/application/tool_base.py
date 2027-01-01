@@ -13,6 +13,8 @@ from typing import Annotated, Any, ClassVar
 from pydantic import BaseModel, BeforeValidator, ConfigDict, WithJsonSchema
 
 from application.day_plan import DayPlanner
+from application.memories import Memories
+from application.memory_text import NumberedMemories
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.tasks import Tasks
@@ -69,20 +71,26 @@ def to_json(content: object) -> str:
 class ToolContext:
     """What the tools can use while one message is answered.
 
-    `confirmable` has the tasks that the previous reply asked to delete, and
-    `deletion_requests` the ones that need a confirmation in the next message. In the
-    same way, `pending_plan` is the one that the previous reply proposed and
-    `proposed_plan` the one that waits for the next message. `planning` tells whether
-    the model has tried to propose another one.
+    `confirmable` has the tasks and memories that the previous reply asked to delete,
+    and `deletion_requests` the ones that wait for the next message. In the same way,
+    `pending_plan` is the one that the previous reply proposed and `proposed_plan` the
+    one that waits for the next message. `planning` tells whether the model has tried
+    to propose another one. `may_remember_delicate` tells whether
+    the previous reply asked for permission, and `asks_to_remember` whether this one
+    must do it.
     """
 
     tasks: Tasks
     planner: DayPlanner
     preferences: Preferences
     reasons: ReviewReasons
+    memories: Memories
+    remembered: NumberedMemories
     pending_plan: DayPlan | None = None
     proposed_plan: DayPlan | None = None
     planning: bool = False
+    may_remember_delicate: bool = False
+    asks_to_remember: bool = False
     confirmable: frozenset[str] = frozenset()
     deletion_requests: list[str] = field(default_factory=list)
     seen: set[str] = field(default_factory=set)

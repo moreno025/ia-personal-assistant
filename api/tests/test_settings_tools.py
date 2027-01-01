@@ -7,9 +7,11 @@ from typing import Any
 
 import pytest
 
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
+from application.memories import Memories
 from application.model import ToolCall, ToolResult
 from application.reviews import ReviewReasons
 from application.settings import Preferences
@@ -32,7 +34,10 @@ ENGLISH = AssistantSettings(Language.ENGLISH, True, {Language.ENGLISH: Level.B2}
 def run(repository: MemorySettings, **change: Any) -> ToolResult:
     tasks = Tasks(MemoryTasks(), now=lambda: NOW)
     session = AssistantTools(
-        tasks, Preferences(repository), ReviewReasons(MemoryReviews(), lambda: NOW)
+        tasks,
+        Preferences(repository),
+        ReviewReasons(MemoryReviews(), lambda: NOW),
+        Memories(MemoryMemories(), lambda: NOW),
     ).start()
     return session.run(ToolCall("call_1", "change_settings", KEEP | change))
 
