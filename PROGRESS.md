@@ -1,12 +1,12 @@
 # Progress
 
 - **Current phase:** 1.8, nightly review
-- **Active OpenSpec change:** none
+- **Active OpenSpec change:** `phase-1-8-nightly-review`
 - **Last closed phase:** 1.7, deployment, PWA and notice of a new version
 
 ## Next step
 
-Propose phase 1.8. Decide with the user the default time of the review, what it contains and how the cron reaches the API.
+Continue the tasks of the active change. The minimal schedule is published and reaches the database; 1.4 still needs a run on its own.
 
 ## Open problems
 
