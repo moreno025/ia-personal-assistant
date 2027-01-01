@@ -53,8 +53,12 @@ The user runs every step marked with (user): merges, Vercel and every command th
 - [x] 8.2 (user) With the local database and the real model, run `cron.py` with a chosen time, open the app and answer with a move, a deletion and a reason; verify the tasks, the row of the review, and that running it again changes nothing
 - [x] 8.3 Update `README.md`, `docs/structure.md` and the open problems of `PROGRESS.md`, including the permission to delete rows that a later migration must remove; verify that every path exists
 - [x] 8.4 (user) Apply the migration to the hosted database; verify that the published app still works
-- [ ] 8.5 With the permission of the user, push and open the second pull request; verify that both checks pass, and the user merges it
+- [x] 8.5 With the permission of the user, push and open the second pull request; verify that both checks pass, and the user merges it
 - [ ] 8.6 (user) Wait for the review of that night with the computer off; verify that it is saved after the chosen time, that the message appears when opening the app on the phone and on the desktop, and that answering changes the tasks
+
+## Accepted without proof
+
+On January 1, 2027, the user closed the phase without 1.4 and 8.6, which stay open because they were not proved. If the schedule does not start on its own, or the review fails on a real night, it is corrected in a new change.
 
 ## Workflow follow-up
 

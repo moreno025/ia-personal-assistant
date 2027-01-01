@@ -17,7 +17,7 @@ A button of the bar SHALL open a panel with the settings, on the phone and on th
 - **THEN** the panel closes and the focus is on its button
 
 ### Requirement: Two groups
-The panel SHALL tell apart the settings of the app, which only affect this browser (theme and language of the interface), and those of the assistant, which affect every device (language, practice mode, level and casualness). It SHALL also have the button to sign out.
+The panel SHALL tell apart the settings of the app, which only affect this browser (theme and language of the interface), and those of the assistant, which affect every device (language, practice mode, level, casualness and time of the nightly review). It SHALL also have the button to sign out.
 
 #### Scenario: Opening the panel
 - **WHEN** the user opens the panel
@@ -59,3 +59,14 @@ If the settings of the assistant cannot be read, the panel SHALL say so and offe
 #### Scenario: Expired session
 - **WHEN** the session has ended and the user changes a setting of the assistant
 - **THEN** the panel says so and offers to sign in
+
+### Requirement: Time of the review in the panel
+The panel SHALL show the time of the nightly review among the settings of the assistant, with only the allowed times to choose from, and SHALL say that it can arrive some minutes later.
+
+#### Scenario: Choosing a time
+- **WHEN** the user chooses 21:00
+- **THEN** it is saved without another button, and it is shown the next time that the panel opens
+
+#### Scenario: Not saved
+- **WHEN** the user chooses 21:00 and the API does not respond
+- **THEN** the previous time is selected again and the panel says that the change was not saved

@@ -78,7 +78,7 @@ To try it on the computer, `python cron.py 22:30` runs the review as if it were 
 
 What is not documented could invalidate decisions 1 and 2. Before anything else, a schedule is published that only creates the configuration, reads the settings from the database and logs whether each step worked, without values. If it fails, the work stops, and this change is updated for Supabase Cron with the user. Decisions 1 and 4 to 9 would stay the same.
 
-Result on January 1, 2027: the schedule works next to the two services, in Dublin and with the time zone of Madrid. Started by hand, it receives the variables of the project and reads the settings from the database in 1.5 seconds.
+Result on January 1, 2027: the schedule works next to the two services, in Dublin and with the time zone of Madrid. Started by hand, it receives the variables of the project and reads the settings from the database in 1.5 seconds. A run on its own was not seen before closing the phase: the user accepted it without that proof.
 
 ### 4. The review is a photograph
 

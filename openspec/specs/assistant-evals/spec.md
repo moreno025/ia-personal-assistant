@@ -6,14 +6,14 @@ Checks with example phrases that the real model understands the user and uses th
 ## Requirements
 
 ### Requirement: Example phrases with expected results
-The project SHALL have between 10 and 26 evals. Each one SHALL define a phrase in Spanish or in a practiced language, the existing tasks, a fixed current date and the expected result. It MAY define the settings before the phrase, previous messages, and the deletions or the plan waiting for confirmation.
+The project SHALL have between 10 and 30 evals. Each one SHALL define a phrase in Spanish or in a practiced language, or a review, the existing tasks, a fixed current date and the expected result. It MAY define the settings before the phrase, previous messages, the last review, and the deletions or the plan waiting for confirmation.
 
 #### Scenario: Previous messages
 - **WHEN** the previous reply asks for confirmation to delete a task and the phrase is "No, déjala"
 - **THEN** the eval passes only if the task still exists
 
 ### Requirement: Evals judged by the result
-An eval SHALL be judged by the tasks that exist afterwards, the tools used, the plan proposed, the settings, the language of the reply, its number of corrections and whether it asks something, not by the exact words of the reply.
+An eval SHALL be judged by the tasks that exist afterwards, the tools used, the plan proposed, the settings, the reasons of the review, the language of the reply, its number of corrections and whether it asks something, not by the exact words of the reply.
 
 #### Scenario: Passed eval
 - **WHEN** the phrase is "Mañana tengo dentista a las 10" and the model saves a task about the dentist for the day after the fixed date at 10:00
@@ -59,3 +59,10 @@ The evals MUST use invented tasks and messages, and MUST NOT read or change the 
 #### Scenario: Database stopped
 - **WHEN** the evals run while the database is not running
 - **THEN** they work, because they do not use it
+
+### Requirement: The message of the review is judged too
+An eval MAY have a review instead of a phrase. It SHALL be judged by the language of the message, the undone tasks that it names and whether it asks something.
+
+#### Scenario: Undone task without mention
+- **WHEN** the review has an overdue task and the message does not name it
+- **THEN** the eval fails

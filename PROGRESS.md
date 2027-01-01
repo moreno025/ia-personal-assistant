@@ -1,15 +1,16 @@
 # Progress
 
-- **Current phase:** 1.8, nightly review
-- **Active OpenSpec change:** `phase-1-8-nightly-review`
-- **Last closed phase:** 1.7, deployment, PWA and notice of a new version
+- **Current phase:** 1.9, push notifications
+- **Active OpenSpec change:** `phase-1-9-push-notifications`
+- **Last closed phase:** 1.8, nightly review
 
 ## Next step
 
-The code of the active change is finished. It works with the local database, and its migration is applied to the hosted one. Missing: a run of the schedule on its own (1.4), the second pull request (8.5) and the first real night (8.6).
+Apply `phase-1-9-push-notifications`, approved on January 1, 2027, from task 1.1.
 
 ## Open problems
 
+- Phase 1.8 was closed by decision of the user without seeing the schedule start on its own (1.4) or a review on a real night with the computer off (8.6). `vercel schedules executions list nightly.review --since 1d` shows the runs. If it fails, it is corrected in a new change, with Supabase Cron as the alternative. Task 5.8 of phase 1.9 depends on it.
 - Technical debt: the look of 1.4 is accepted as a first version, but it must get closer to the visual reference of the user, a Japanese-style planner: a richer and more detailed illustration, with small animations. The drawings must still be our own. The user confirmed it again after reviewing the settings panel of 1.6: the interface is improved later. It has no phase yet.
 - The login of the app is the only barrier. If it is not enough some day, add a second factor of Supabase.
 - Vercel Services, which keeps the API private, is in beta. Going back to two projects would change `vercel.json`, the protection and `API_URL`.
