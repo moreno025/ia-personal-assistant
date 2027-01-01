@@ -10,10 +10,13 @@ from adapters.outbound.supabase_history import SupabaseHistory
 from adapters.outbound.supabase_reviews import SupabaseReviews
 from adapters.outbound.supabase_sessions import SupabaseSessions
 from adapters.outbound.supabase_settings import SupabaseSettings
+from adapters.outbound.supabase_subscriptions import SupabaseSubscriptions
 from adapters.outbound.supabase_tasks import SupabaseTasks
+from adapters.outbound.web_push import WebPush
 from application.access import Access
 from application.chat import Chat
 from application.nightly_review import NightlyReview
+from application.notifications import Notifications
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.tasks import Tasks
@@ -60,11 +63,22 @@ preferences = Preferences(SupabaseSettings(supabase, settings.user_id))
 history = SupabaseHistory(supabase, settings.user_id)
 reviews = SupabaseReviews(supabase, settings.user_id)
 tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, now))
-nightly_review = NightlyReview(model, tasks, preferences, reviews, history)
+web_push = WebPush(
+    private_key=settings.vapid_private_key.get_secret_value(),
+    contact=settings.vapid_contact,
+)
+notifications = Notifications(
+    SupabaseSubscriptions(supabase, settings.user_id), web_push, history, now
+)
+nightly_review = NightlyReview(
+    model, tasks, preferences, reviews, history, notifications.notify_review
+)
 app = create_app(
     docs_enabled=settings.app_env == "development",
     chat=Chat(model, tools, preferences, history, now),
     access=Access(SupabaseSessions(settings.supabase_url), settings.user_id),
     tasks=tasks,
     preferences=preferences,
+    notifications=notifications,
+    push_public_key=web_push.public_key,
 )

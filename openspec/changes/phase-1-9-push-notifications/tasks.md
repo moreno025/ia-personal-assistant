@@ -17,10 +17,10 @@ The user runs every step marked with (user): keys, Vercel, merges and every comm
 
 ## 3. Sending
 
-- [ ] 3.1 Create the adapter `web_push.py`; verify with a fake transport the headers, that the content can be decrypted with the key of an invented device, that no redirection is followed, and the result of 201, 404, 410, 400, 403, 413, 429, 500, 503, a connection that is refused and an answer that does not arrive
-- [ ] 3.2 Notify the devices of a review, with the text of each language; verify with tests two devices, one that fails, one that is gone, a retry after `not_sent`, none after `unknown`, and that the log has no address
-- [ ] 3.3 Call it from `NightlyReview` as its last step; verify with tests an empty day, a run before the time, a message of a previous run, and that a failure keeps the review and fails the run
-- [ ] 3.4 Add the endpoints of `/push` and connect everything in `main.py`; verify each answer of design 7, the 401 without a session and that the public key belongs to the private one
+- [x] 3.1 Create the adapter `web_push.py`; verify with a fake transport the headers, that the content can be decrypted with the key of an invented device, that no redirection is followed, and the result of 201, 404, 410, 400, 403, 413, 429, 500, 503, a connection that is refused and an answer that does not arrive
+- [x] 3.2 Notify the devices of a review, with the text of each language; verify with tests two devices, one that fails, one that is gone, a retry after `not_sent`, none after `unknown`, and that the log has no address
+- [x] 3.3 Call it from `NightlyReview` as its last step; verify with tests an empty day, a run before the time, a message of a previous run, and that a failure keeps the review and fails the run
+- [x] 3.4 Add the endpoints of `/push` and connect everything in `main.py`; verify each answer of design 7, the 401 without a session and that the public key belongs to the private one
 
 ## 4. Web app
 

@@ -30,7 +30,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["py_vapid.*", "pywebpush.*"]
+module = ["http_ece.*", "py_vapid.*", "pywebpush.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

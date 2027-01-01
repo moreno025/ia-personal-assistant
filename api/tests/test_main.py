@@ -20,6 +20,7 @@ from adapters.outbound import supabase_client
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
+from adapters.outbound.web_push import WebPush
 from application.model import (
     ConversationItem,
     Instructions,
@@ -297,6 +298,15 @@ def test_log_has_nothing_private_when_changing_tasks(
     assert "DELETE /tasks/{id} HTTP/1.1" in caplog.text
     for private in ("privada", task_id, USER_ID):
         assert private not in caplog.text
+
+
+def test_public_key_belongs_to_the_configured_private_one(session: None) -> None:
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
+
+    key = client.get("/push/key").json()["public_key"]
+
+    assert key == WebPush("AQEB" * 10 + "AQE", "https://app.example").public_key
+    assert len(key) == 87
 
 
 def test_rejected_token_does_not_reach_the_log(

@@ -1,6 +1,7 @@
 """Test who receives a notification, with a fake push service."""
 
 import datetime as dt
+import logging
 from dataclasses import replace
 from zoneinfo import ZoneInfo
 
@@ -10,6 +11,7 @@ from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_subscriptions import MemorySubscriptions
 from application.history import StoredMessage
 from application.notifications import (
+    REVIEW_TEXT,
     TEST_TEXT,
     Delivery,
     DeviceNotFoundError,
@@ -17,6 +19,7 @@ from application.notifications import (
     NotificationNotSentError,
     Notifications,
 )
+from application.storage import StorageUnavailableError
 from domain.device import Device, InterfaceLanguage
 
 NIGHT = dt.datetime(2030, 1, 16, 22, 40, tzinfo=ZoneInfo("Europe/Madrid"))
@@ -33,15 +36,16 @@ DESKTOP = replace(
 
 
 class FakeNotifier:
-    """Remember what it received, and answer the same for every device."""
+    """Remember what it received, and answer the same unless a device has its own."""
 
     def __init__(self, delivery: Delivery = Delivery.ACCEPTED) -> None:
         self.delivery = delivery
+        self.of_device: dict[str, Delivery] = {}
         self.sent: list[tuple[Device, Notification]] = []
 
     def send(self, device: Device, notification: Notification) -> Delivery:
         self.sent.append((device, notification))
-        return self.delivery
+        return self.of_device.get(device.endpoint, self.delivery)
 
 
 class World:
@@ -171,4 +175,100 @@ def test_test_that_is_not_confirmed_fails_and_keeps_the_device(
 
 
 def test_every_language_of_the_interface_has_its_text() -> None:
-    assert set(TEST_TEXT) == set(InterfaceLanguage)
+    assert set(TEST_TEXT) == set(REVIEW_TEXT) == set(InterfaceLanguage)
+
+
+def world_with_both(delivery: Delivery = Delivery.ACCEPTED) -> World:
+    world = World(delivery)
+    world.notifications.register(PHONE)
+    world.notifications.register(DESKTOP)
+    return world
+
+
+def test_review_reaches_each_device_once_in_its_language() -> None:
+    world = world_with_both()
+
+    world.notifications.notify_review(TODAY)
+    world.notifications.notify_review(TODAY)
+
+    assert world.notifier.sent == [
+        (PHONE, REVIEW_TEXT[InterfaceLanguage.SPANISH]),
+        (DESKTOP, REVIEW_TEXT[InterfaceLanguage.ENGLISH]),
+    ]
+
+
+def test_review_without_devices_is_not_a_failure() -> None:
+    world = World()
+
+    world.notifications.notify_review(TODAY)
+
+    assert world.notifier.sent == []
+
+
+def test_only_what_did_not_leave_is_sent_again() -> None:
+    world = world_with_both()
+    world.notifier.of_device[PHONE.endpoint] = Delivery.NOT_SENT
+
+    with pytest.raises(NotificationNotSentError):
+        world.notifications.notify_review(TODAY)
+    assert [device for device, _ in world.notifier.sent] == [PHONE, DESKTOP]
+
+    world.notifier.of_device.clear()
+    world.notifications.notify_review(TODAY)
+    world.notifications.notify_review(TODAY)
+    assert [device for device, _ in world.notifier.sent] == [PHONE, DESKTOP, PHONE]
+
+
+def test_what_may_have_left_is_not_sent_again() -> None:
+    world = world_with_both()
+    world.notifier.of_device[PHONE.endpoint] = Delivery.UNKNOWN
+
+    with pytest.raises(NotificationNotSentError):
+        world.notifications.notify_review(TODAY)
+    world.notifications.notify_review(TODAY)
+
+    assert [device for device, _ in world.notifier.sent] == [PHONE, DESKTOP]
+
+
+def test_device_that_is_gone_is_forgotten_without_failing() -> None:
+    world = world_with_both()
+    world.notifier.of_device[PHONE.endpoint] = Delivery.GONE
+
+    world.notifications.notify_review(TODAY)
+
+    assert [known.device for known in world.devices.all()] == [DESKTOP]
+
+
+def test_storage_that_fails_with_a_device_does_not_stop_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = world_with_both()
+    phone = world.devices.all()[0].id
+    claim = world.devices.claim
+
+    def fail_with_the_phone(subscription_id: str, day: dt.date) -> bool:
+        if subscription_id == phone:
+            raise StorageUnavailableError
+        return claim(subscription_id, day)
+
+    monkeypatch.setattr(world.devices, "claim", fail_with_the_phone)
+
+    with pytest.raises(NotificationNotSentError):
+        world.notifications.notify_review(TODAY)
+
+    assert [device for device, _ in world.notifier.sent] == [DESKTOP]
+
+
+def test_log_counts_the_results_without_any_address(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    world = world_with_both()
+    world.notifier.of_device[PHONE.endpoint] = Delivery.NOT_SENT
+
+    with pytest.raises(NotificationNotSentError):
+        world.notifications.notify_review(TODAY)
+
+    assert "Review notifications: not_sent=1 accepted=1" in caplog.text
+    for private in ("https", PHONE.p256dh, PHONE.auth):
+        assert private not in caplog.text

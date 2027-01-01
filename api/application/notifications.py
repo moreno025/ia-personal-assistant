@@ -1,13 +1,18 @@
 """Ports and use case of the notifications that the devices of the user receive."""
 
 import datetime as dt
+import logging
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
 
 from application.history import MessageHistory
+from application.storage import StorageUnavailableError
 from domain.device import Device, InterfaceLanguage
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -18,6 +23,12 @@ class Notification:
     body: str
 
 
+REVIEW_TEXT: Mapping[InterfaceLanguage, Notification] = {
+    InterfaceLanguage.SPANISH: Notification(
+        "Revisión del día", "Ya puedes ver cómo ha ido."
+    ),
+    InterfaceLanguage.ENGLISH: Notification("Review of the day", "See how it went."),
+}
 TEST_TEXT: Mapping[InterfaceLanguage, Notification] = {
     InterfaceLanguage.SPANISH: Notification(
         "Notificación de prueba", "Este dispositivo recibe las notificaciones."
@@ -140,6 +151,41 @@ class Notifications:
             raise DeviceNotFoundError
         if delivery is not Delivery.ACCEPTED:
             raise NotificationNotSentError
+
+    def notify_review(self, day: dt.date) -> None:
+        """Tell every device that has not been told that the review of a day is ready.
+
+        Every device is tried. Then NotificationNotSentError is raised if any failed,
+        and another call only repeats what certainly did not leave.
+        """
+        results: Counter[str] = Counter()
+        for subscription in self._repository.all():
+            try:
+                delivery = self._notify(subscription, day)
+            except StorageUnavailableError:
+                results["storage_failed"] += 1
+                continue
+            if delivery is not None:
+                results[delivery.name.lower()] += 1
+        logger.info(
+            "Review notifications: %s",
+            " ".join(f"{name}={count}" for name, count in results.items()) or "none",
+        )
+        if results.keys() - {"accepted", "gone"}:
+            raise NotificationNotSentError
+
+    def _notify(self, subscription: Subscription, day: dt.date) -> Delivery | None:
+        """Notify a device, or return None if it does not need this review."""
+        # Claimed before sending: a run that stops here loses one, but repeats none.
+        if not self._repository.claim(subscription.id, day):
+            return None
+        device = subscription.device
+        delivery = self._notifier.send(device, REVIEW_TEXT[device.language])
+        if delivery is Delivery.NOT_SENT:
+            self._repository.release(subscription.id, day)
+        elif delivery is Delivery.GONE:
+            self._repository.remove(subscription.id)
+        return delivery
 
     def _find(self, endpoint: str) -> Subscription | None:
         return next(

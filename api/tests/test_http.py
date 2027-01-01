@@ -20,6 +20,7 @@ from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
+from adapters.outbound.memory_subscriptions import MemorySubscriptions
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import (
     Access,
@@ -37,11 +38,13 @@ from application.model import (
     ToolDefinition,
     UserMessage,
 )
+from application.notifications import Delivery, Notification, Notifications
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
 from application.tasks import Tasks
 from application.tools import AssistantTools
+from domain.device import Device
 from domain.task import Task
 
 AUTHORIZED = UUID("00000000-0000-4000-8000-00000000000a")
@@ -129,6 +132,11 @@ class FakeSessions:
         return AUTHORIZED if token == "mine" else OTHER
 
 
+class UnusedNotifier:
+    def send(self, device: Device, notification: Notification) -> Delivery:
+        raise AssertionError("No notification is expected")
+
+
 def create_client(
     model: FakeModel | None = None,
     docs_enabled: bool = False,
@@ -153,6 +161,10 @@ def create_client(
             access=access,
             tasks=tasks,
             preferences=preferences,
+            notifications=Notifications(
+                MemorySubscriptions(), UnusedNotifier(), MemoryHistory(), lambda: NOW
+            ),
+            push_public_key="public-key",
         ),
         headers={"Authorization": authorization} if authorization else None,
     )
@@ -175,6 +187,10 @@ def open_endpoints(app: FastAPI) -> set[str]:
         ("DELETE", "/tasks/{task_id}"),
         ("GET", "/settings"),
         ("PATCH", "/settings"),
+        ("GET", "/push/key"),
+        ("POST", "/push/subscribe"),
+        ("POST", "/push/unsubscribe"),
+        ("POST", "/push/test"),
     } <= endpoints
     return {
         f"{method} {path}"
