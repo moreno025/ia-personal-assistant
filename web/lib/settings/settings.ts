@@ -2,6 +2,12 @@ export const ASSISTANT_LANGUAGES = ["es", "en", "fr", "it"] as const;
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export const TONES = ["formal", "buddy", "unfiltered"] as const;
 
+/** Every quarter of an hour from 18:00 to 23:00, as the API accepts them. */
+export const REVIEW_TIMES = Array.from({ length: 21 }, (_, quarter) => {
+  const minutes = 18 * 60 + quarter * 15;
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+});
+
 export type AssistantLanguage = (typeof ASSISTANT_LANGUAGES)[number];
 export type Level = (typeof LEVELS)[number];
 export type Tone = (typeof TONES)[number];
@@ -12,6 +18,7 @@ export type AssistantSettings = {
   practice: boolean;
   levels: Partial<Record<AssistantLanguage, Level>>;
   casualness: Tone;
+  review_time: string;
 };
 
 /** What is not sent stays the same. The level is the one of the language. */

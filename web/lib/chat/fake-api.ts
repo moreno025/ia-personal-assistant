@@ -113,6 +113,7 @@ export function exchange(
       created_at: at(0).toISOString(),
       awaits_deletion: false,
       plan: null,
+      review: false,
     },
     {
       role: "assistant",
@@ -120,6 +121,17 @@ export function exchange(
       created_at: at(5).toISOString(),
       awaits_deletion,
       plan,
+      review: false,
     },
   ];
 }
+
+/** The message that the assistant writes at night, without a question. */
+export const reviewMessage = (text: string, minute: number): StoredMessage => ({
+  role: "assistant",
+  text,
+  created_at: new Date(Date.UTC(2026, 11, 30, 21, minute)).toISOString(),
+  awaits_deletion: false,
+  plan: null,
+  review: true,
+});

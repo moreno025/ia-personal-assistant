@@ -10,6 +10,7 @@ const SETTINGS = {
   practice: true,
   levels: { en: "B1" },
   casualness: "buddy",
+  review_time: "22:30",
 };
 
 let supabase: Awaited<ReturnType<typeof fakeSupabase>>;

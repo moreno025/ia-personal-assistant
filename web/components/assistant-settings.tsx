@@ -9,6 +9,7 @@ import {
   type Level,
   LEVELS,
   reduceSettings,
+  REVIEW_TIMES,
   type SettingsChange,
   TONES,
 } from "@/lib/settings/settings";
@@ -133,6 +134,22 @@ export function AssistantSettings() {
             saving={saving}
             onChoose={(casualness) => change({ casualness })}
           />
+          <label className={styles.field}>
+            {texts.reviewTime}
+            <select
+              value={settings.review_time}
+              aria-disabled={saving}
+              aria-describedby="review-time-delay"
+              onChange={(event) => change({ review_time: event.target.value })}
+            >
+              {REVIEW_TIMES.map((time) => (
+                <option key={time}>{time}</option>
+              ))}
+            </select>
+          </label>
+          <p id="review-time-delay" className={styles.scope}>
+            {texts.reviewDelay}
+          </p>
         </>
       )}
       <p role="alert" className={notSaved ? styles.notice : undefined}>

@@ -4,7 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDialogs, fakeTasks, task, TODAY } from "@/lib/agenda/fake-tasks";
-import { events, fakeApi, openReply, status, stored } from "@/lib/chat/fake-api";
+import {
+  events,
+  exchange,
+  fakeApi,
+  openReply,
+  reviewMessage,
+  status,
+  stored,
+} from "@/lib/chat/fake-api";
 import type { Language } from "@/lib/language";
 import { fakeSettings } from "@/lib/settings/fake-settings";
 import { textsFor } from "@/lib/texts";
@@ -182,4 +190,52 @@ test("the settings and another language keep the reply and the draft", async () 
   expect(document.activeElement).toBe(
     screen.getByRole("button", { name: "Settings" }),
   );
+});
+
+const evening = exchange("Hola", "Buenas", 0);
+const review = reviewMessage("¿Y el banco?", 30);
+const comeBack = () =>
+  act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+const chatState = () =>
+  document.querySelector<HTMLElement>("[data-chat]")!.dataset;
+
+test("a review opens the chat without moving the focus", async () => {
+  await openHome({ messages: [stored(...evening, review)] }, fakeTasks());
+  expect(chatState()).toMatchObject({ chat: "open", tab: "chat" });
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("a review that was answered leaves the chat closed", async () => {
+  const answered = exchange("Mañana", "Hecho", 40);
+  await openHome({ messages: [stored(review, ...answered)] }, fakeTasks());
+  expect(chatState().chat).toBe("closed");
+});
+
+test("a review that arrives later opens the chat, and the tab of the phone", async () => {
+  await openHome(
+    { messages: [stored(...evening), stored(...evening, review)] },
+    fakeTasks(),
+  );
+  await press(texts.tabs.day);
+  const focused = document.activeElement;
+  expect(chatState()).toMatchObject({ chat: "closed", tab: "day" });
+  await comeBack();
+  await waitFor(() =>
+    expect(chatState()).toMatchObject({ chat: "open", tab: "chat" }),
+  );
+  expect(document.activeElement).toBe(focused);
+});
+
+test("a closed chat stays closed until another review arrives", async () => {
+  let messages = [...evening, review];
+  await openHome({ messages: [() => Response.json(messages)] }, fakeTasks());
+  expect(chatState().chat).toBe("open");
+  await press(texts.chat.close);
+
+  await comeBack();
+  expect(chatState().chat).toBe("closed");
+
+  messages = [...messages, reviewMessage("¿Y el informe?", 50)];
+  await comeBack();
+  await waitFor(() => expect(chatState().chat).toBe("open"));
 });

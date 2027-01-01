@@ -8,6 +8,8 @@ export type StoredMessage = {
   created_at: string;
   awaits_deletion: boolean;
   plan: Plan | null;
+  /** Whether the assistant wrote it on its own, at night. */
+  review: boolean;
 };
 
 export type Message = {
@@ -15,6 +17,7 @@ export type Message = {
   text: string;
   incomplete?: boolean;
   plan?: Plan;
+  review?: boolean;
 };
 
 export type Failure = "unavailable" | "incomplete" | "lost";
@@ -56,6 +59,7 @@ export type ConversationEvent =
   | { type: "load" }
   | { type: "loaded"; messages: StoredMessage[] }
   | { type: "load-failed" }
+  | { type: "refreshed"; messages: StoredMessage[] }
   | { type: "write"; draft: string }
   | { type: "send"; message: string }
   | { type: "failed"; reason: "unavailable" | "lost" }
@@ -90,6 +94,16 @@ export function reduceConversation(
       return state.history === "ready"
         ? state
         : { ...state, history: "unavailable" };
+    case "refreshed":
+      return turn.status === "idle" && hasNews(state, event.messages)
+        ? {
+            ...show(state, event.messages),
+            announcement:
+              state.history === "ready"
+                ? (event.messages.at(-1)?.text ?? null)
+                : state.announcement,
+          }
+        : state;
     case "write":
       return { ...state, draft: event.draft };
     case "send":
@@ -218,15 +232,32 @@ export function asksPlan({ messages, turn }: Conversation): boolean {
   return messages.at(-1)?.plan !== undefined && turn.status === "idle";
 }
 
+/** Instant of the review that nobody has answered, or null if there is none. */
+export function pendingReview(state: Conversation): string | null {
+  return state.messages.at(-1)?.review ? state.lastStored : null;
+}
+
+// An answer that was requested before the last reply would remove it.
+function hasNews(state: Conversation, stored: StoredMessage[]): boolean {
+  if (state.history !== "ready") return true;
+  const last = stored.at(-1);
+  return (
+    last !== undefined &&
+    (state.lastStored === null ||
+      Date.parse(last.created_at) > Date.parse(state.lastStored))
+  );
+}
+
 function show(state: Conversation, stored: StoredMessage[]): Conversation {
   const last = stored.at(-1);
   return {
     ...state,
     history: "ready",
-    messages: stored.map(({ role, text, plan }) => ({
+    messages: stored.map(({ role, text, plan, review }) => ({
       role,
       text,
       plan: plan ?? undefined,
+      review,
     })),
     lastStored: last?.created_at ?? null,
     awaitsDeletion: last?.awaits_deletion ?? false,

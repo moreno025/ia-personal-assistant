@@ -5,18 +5,25 @@ import {
   type ReactNode,
   type Ref,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useReducer,
   useRef,
 } from "react";
 
-import { loadConversation, retryMessage, sendMessage } from "@/lib/chat/client";
+import {
+  loadConversation,
+  refreshConversation,
+  retryMessage,
+  sendMessage,
+} from "@/lib/chat/client";
 import {
   asksDeletion,
   asksPlan,
   canSend,
   EMPTY_CONVERSATION,
   type Message,
+  pendingReview,
   reduceConversation,
   type Turn,
 } from "@/lib/chat/conversation";
@@ -35,23 +42,41 @@ type Props = {
   field?: Ref<HTMLTextAreaElement>;
   /** Called when a reply ends, well or badly. */
   onReplyEnd?: () => void;
+  /** Called once for each review that is the last message. */
+  onReview?: () => void;
 };
 
-export function Conversation({ field, onReplyEnd }: Props) {
+export function Conversation({ field, onReplyEnd, onReview }: Props) {
   const texts = useTexts();
   const [state, dispatch] = useReducer(reduceConversation, EMPTY_CONVERSATION);
   const { history, messages, turn, draft } = state;
   const list = useRef<HTMLDivElement>(null);
   const followsEnd = useRef(true);
+  const review = pendingReview(state);
+  const showReview = useEffectEvent(() => onReview?.());
 
   useEffect(() => {
     dispatch({ type: "write", draft: readDraft() });
     void loadConversation(dispatch);
+    const whenVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refreshConversation(dispatch);
+      }
+    };
+    document.addEventListener("visibilitychange", whenVisible);
+    return () => document.removeEventListener("visibilitychange", whenVisible);
   }, []);
 
   useEffect(() => {
     if (draft !== null) keepDraft(draft);
   }, [draft]);
+
+  // Before the next effect, which moves to the end.
+  useLayoutEffect(() => {
+    if (review === null) return;
+    followsEnd.current = true;
+    showReview();
+  }, [review]);
 
   useLayoutEffect(() => {
     if (list.current && followsEnd.current) {

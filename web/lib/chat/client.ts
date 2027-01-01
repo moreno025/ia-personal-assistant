@@ -11,6 +11,12 @@ export async function loadConversation(dispatch: Dispatch): Promise<void> {
   else dispatch({ type: "loaded", messages });
 }
 
+/** Show what was stored since the last time. A failure changes nothing. */
+export async function refreshConversation(dispatch: Dispatch): Promise<void> {
+  const messages = await requestMessages();
+  if (Array.isArray(messages)) dispatch({ type: "refreshed", messages });
+}
+
 export async function sendMessage(
   message: string,
   dispatch: Dispatch,

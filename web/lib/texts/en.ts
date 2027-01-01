@@ -67,6 +67,8 @@ export const en: Texts = {
         buddy: "Buddy",
         unfiltered: "Unfiltered",
       },
+      reviewTime: "Time of the nightly review",
+      reviewDelay: "It can arrive some minutes later.",
     },
   },
   tabs: { chat: "Chat", day: "Today" },

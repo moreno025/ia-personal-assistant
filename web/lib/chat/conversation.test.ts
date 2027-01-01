@@ -7,10 +7,11 @@ import {
   type Conversation,
   type ConversationEvent,
   EMPTY_CONVERSATION,
+  pendingReview,
   reduceConversation,
   type StoredMessage,
 } from "./conversation";
-import { exchange, PLAN } from "./fake-api";
+import { exchange, PLAN, reviewMessage } from "./fake-api";
 
 const question: StoredMessage[] = [
   {
@@ -19,6 +20,7 @@ const question: StoredMessage[] = [
     created_at: "2026-12-30T18:00:00Z",
     awaits_deletion: false,
     plan: null,
+    review: false,
   },
   {
     role: "assistant",
@@ -26,6 +28,7 @@ const question: StoredMessage[] = [
     created_at: "2026-12-30T18:00:02Z",
     awaits_deletion: true,
     plan: null,
+    review: false,
   },
 ];
 
@@ -208,4 +211,52 @@ test("a repeated load does not replace the conversation", () => {
   const state = after(ready, send, done);
   expect(reduceConversation(state, ready)).toBe(state);
   expect(reduceConversation(state, { type: "load-failed" })).toBe(state);
+});
+
+const earlier = exchange("Hola", "Buenas", 0);
+const withReview = [...earlier, reviewMessage("¿Y el banco?", 30)];
+const loaded: ConversationEvent = { type: "loaded", messages: earlier };
+const refreshed: ConversationEvent = { type: "refreshed", messages: withReview };
+
+test("new messages are shown and announced, and the draft is kept", () => {
+  const state = after({ type: "write", draft: "A medias" }, loaded, refreshed);
+  expect(state.messages.map(({ text }) => text)).toEqual([
+    "Hola",
+    "Buenas",
+    "¿Y el banco?",
+  ]);
+  expect(state.announcement).toBe("¿Y el banco?");
+  expect(state.draft).toBe("A medias");
+});
+
+test.each<[string, ConversationEvent[]]>([
+  ["a reply in progress", [send, text("Bu")]],
+  ["a failed message", [send, lost]],
+  ["an expired session", [{ type: "expired" }]],
+])("%s is not replaced by the messages stored since then", (_, events) => {
+  const state = after(loaded, ...events);
+  expect(reduceConversation(state, refreshed)).toBe(state);
+});
+
+test("messages requested before the last reply do not remove it", () => {
+  const state = after(loaded, send, done);
+  expect(reduceConversation(state, { type: "refreshed", messages: earlier })).toBe(
+    state,
+  );
+});
+
+test("messages that could not be loaded appear when returning", () => {
+  const state = after({ type: "load-failed" }, { type: "refreshed", messages: [] });
+  expect(state.history).toBe("ready");
+  expect(canSend(state)).toBe(true);
+});
+
+test("a review is pending until the user writes", () => {
+  const state = after(loaded);
+  expect(pendingReview(state)).toBeNull();
+  const reviewed = reduceConversation(state, refreshed);
+  expect(pendingReview(reviewed)).toBe(withReview.at(-1)!.created_at);
+  expect(
+    pendingReview([send, done].reduce(reduceConversation, reviewed)),
+  ).toBeNull();
 });
