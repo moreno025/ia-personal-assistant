@@ -8,6 +8,7 @@ from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.supabase_client import create_supabase_client
 from adapters.outbound.supabase_history import SupabaseHistory
 from adapters.outbound.supabase_memories import SupabaseMemories
+from adapters.outbound.supabase_phrases import SupabasePhrases
 from adapters.outbound.supabase_reviews import SupabaseReviews
 from adapters.outbound.supabase_sessions import SupabaseSessions
 from adapters.outbound.supabase_settings import SupabaseSettings
@@ -19,6 +20,7 @@ from application.chat import Chat
 from application.memories import Memories
 from application.nightly_review import NightlyReview
 from application.notifications import Notifications
+from application.phrases import Phrases
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.tasks import Tasks
@@ -38,7 +40,9 @@ def hide_ids(record: logging.LogRecord) -> bool:
 
 
 def _without_id(value: object) -> object:
-    for path in ("/tasks/", "/memories/"):
+    if value == "/phrases/today":
+        return value
+    for path in ("/tasks/", "/memories/", "/phrases/"):
         if isinstance(value, str) and value.startswith(path):
             return f"{path}{{id}}"
     return value
@@ -85,6 +89,7 @@ app = create_app(
     tasks=tasks,
     preferences=preferences,
     memories=memories,
+    phrases=Phrases(SupabasePhrases(supabase, settings.user_id), now),
     notifications=notifications,
     push_public_key=web_push.public_key,
 )

@@ -10,7 +10,7 @@ type Tasks = { answer: (path: string, init?: RequestInit) => Promise<Response> }
 
 /**
  * Simulate the Route Handlers of the chat. The last answer of each one is repeated.
- * The requests of the tasks go to `tasks`.
+ * The requests of the tasks go to `tasks`, and there is no phrase of today.
  */
 export function fakeApi(
   answers: { messages?: Answer[]; chat?: Answer[] },
@@ -24,6 +24,7 @@ export function fakeApi(
     if (tasks && /^\/api\/(agenda|tasks)/.test(path)) {
       return tasks.answer(path, init);
     }
+    if (path === "/api/phrases/today") return Response.json({ phrase: null });
     calls.push(path);
     if (path === "/api/chat") {
       sent.push((JSON.parse(String(init?.body)) as { message: string }).message);

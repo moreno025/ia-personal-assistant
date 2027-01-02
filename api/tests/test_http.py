@@ -19,6 +19,7 @@ from starlette.types import ASGIApp, Message
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_memories import MemoryMemories
+from adapters.outbound.memory_phrases import MemoryPhrases
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_subscriptions import MemorySubscriptions
@@ -41,6 +42,7 @@ from application.model import (
     UserMessage,
 )
 from application.notifications import Delivery, Notification, Notifications
+from application.phrases import Phrases
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
@@ -170,6 +172,7 @@ def create_client(
             tasks=tasks,
             preferences=preferences,
             memories=memories,
+            phrases=Phrases(MemoryPhrases(), lambda: NOW),
             notifications=Notifications(
                 MemorySubscriptions(), UnusedNotifier(), MemoryHistory(), lambda: NOW
             ),
@@ -196,6 +199,11 @@ def open_endpoints(app: FastAPI) -> set[str]:
         ("GET", "/memories"),
         ("PATCH", "/memories/{memory_id}"),
         ("DELETE", "/memories/{memory_id}"),
+        ("GET", "/phrases"),
+        ("POST", "/phrases"),
+        ("PATCH", "/phrases/{phrase_id}"),
+        ("DELETE", "/phrases/{phrase_id}"),
+        ("GET", "/phrases/today"),
         ("DELETE", "/tasks/{task_id}"),
         ("GET", "/settings"),
         ("PATCH", "/settings"),

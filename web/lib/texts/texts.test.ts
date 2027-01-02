@@ -24,6 +24,7 @@ test("no English text is empty or was left in Spanish", () => {
     .map(([path]) => path);
   expect(same).toEqual([
     ".settings.memories.actionOn",
+    ".settings.phrases.actionOn",
     ".settings.assistant.tones.formal",
     ".tabs.chat",
     ".agenda.duration",

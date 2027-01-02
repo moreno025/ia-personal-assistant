@@ -77,7 +77,7 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF11 | Client on an ESP32-S3 smartwatch or keychain, with the same memory and tools | 4 |
 | RF12 | Search everything the user has given the assistant before replying (RAG), and say so when it finds nothing | After stage 2 |
 | RF13 | Know the user: remember tastes, concerns and things they want to do. The user can see, correct and delete what is remembered | 1 |
-| RF14 | Phrase of the day: the user gives phrases to the assistant and the app shows one each day | 1 |
+| RF14 | Phrase of the day: the user writes down phrases in the app, which shows one each day at random, without using the model | 1 |
 | RF15 | Goals also cover projects, trips, the year and the bucket list. Each one keeps why it matters, in the user's words, and the assistant recalls it when the user slows down | 2 |
 | RF16 | Habits, routines, challenges, workouts and meals. Completed habits make the cherry tree bloom; a missed day never withers it | 2 |
 | RF17 | Notes and journal, with a question from the assistant | After stage 2 |
@@ -146,13 +146,14 @@ ia-personal-assistant/
 | `settings` | language, practice mode, level of each language, casualness, time of the nightly review. The time zone stays in the configuration of the API |
 | `messages` | role, content, date, tokens, day that it reviews, whether it asks to remember something delicate |
 | `memories` | kind (taste, concern, wish or another fact), text, reason in the user's words, when it was created and corrected |
+| `phrases` | text, author and work, the same three in English if there is that version, last day that it was shown |
 | `tasks` | title, date, whole week or not, time, duration, status, times postponed, when it was closed, when it was deleted, goal |
 | `base_schedule` | day of the week, start, end, type |
 | `goals` | measurable target, deadline, hours per week, milestones, status |
 | `reviews` | date, done, pending, overdue, reasons |
 | `push_subscriptions` | endpoint, keys, language of the interface, last review that was notified |
 
-All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way. A memory, and a device that no longer receives notifications, are really deleted.
+All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way. A memory, a phrase, and a device that no longer receives notifications, are really deleted.
 
 ## Assistant tools
 
@@ -187,6 +188,8 @@ Each tool validates its arguments with Pydantic and returns a result or a clear 
 | `POST /tasks`, `PATCH /tasks/{id}`, `DELETE /tasks/{id}` | Management from the dashboard |
 | `GET /settings`, `PATCH /settings` | Preferences |
 | `GET /memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}` | Seeing, correcting and deleting what is remembered |
+| `GET /phrases`, `POST /phrases`, `PATCH /phrases/{id}`, `DELETE /phrases/{id}` | Seeing, adding, correcting and deleting the phrases |
+| `GET /phrases/today` | Phrase of the day, which is chosen with the first request |
 | `GET /push/key` | Public key that a device needs to turn the notifications on |
 | `POST /push/subscribe`, `POST /push/unsubscribe` | Registering and removing a device |
 | `POST /push/test` | Test notification for one device |
@@ -218,7 +221,7 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.9 | Push notifications when the nightly review is ready, turned on in each device. Out: notifications about anything else, answering from them, and a list of the devices | The notification reaches the iPhone with the app closed |
 | 1.10 | Coding agent harness: secrets, database, migrations and common instructions | A commit with a secret, a database command of the agent and a migration that deletes data without a reason are rejected |
 | 1.11 | Memory of the user (RF13): tastes, concerns and things they want to do, with their reason. Out: RAG, and writing on its own initiative | Something told in one conversation is announced, remembered in a later one, and can be seen, corrected and really deleted |
-| 1.12 | Phrase of the day (RF14) | The app shows each day one of the phrases that the user has given |
+| 1.12 | Phrase of the day (RF14), with a tab to manage the phrases. Out: using the model, notifications, and adding several at once | The app shows each day one of the phrases of the user, the same in every device |
 
 ### Stage 2: goals and analysis
 

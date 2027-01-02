@@ -13,9 +13,11 @@ import { Greeting } from "./greeting";
 import styles from "./home.module.css";
 import { Koi } from "./koi";
 import { NewVersion } from "./new-version";
+import { PhraseOfToday } from "./phrase";
 import { Settings } from "./settings";
 import { useTexts } from "./texts";
 import { useAgenda } from "./use-agenda";
+import { usePhrase } from "./use-phrase";
 
 const TABS = ["chat", "day"] as const;
 
@@ -28,6 +30,7 @@ type Props = {
 export function Home({ theme, version, landscape }: Props) {
   const texts = useTexts();
   const agenda = useAgenda();
+  const { phrase, reload: reloadPhrase } = usePhrase();
   // Only matters on a narrow screen.
   const [tab, setTab] = useState<(typeof TABS)[number]>("chat");
   // Only matters on a wide screen.
@@ -68,13 +71,14 @@ export function Home({ theme, version, landscape }: Props) {
             {texts.home}
           </Link>
         </nav>
-        <Settings theme={theme} />
+        <Settings theme={theme} onClose={() => void reloadPhrase()} />
       </header>
       <main className={styles.main}>
         <div className={styles.center}>
           <div className={styles.scene}>
             <div className={styles.landscape}>{landscape}</div>
             <Greeting />
+            <PhraseOfToday phrase={phrase} />
           </div>
           <NewVersion version={version} className={styles.notice} />
           <div className={styles.day}>

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
 from adapters.outbound.memory_memories import MemoryMemories
+from adapters.outbound.memory_phrases import MemoryPhrases
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_subscriptions import MemorySubscriptions
@@ -25,6 +26,7 @@ from application.model import (
     ToolDefinition,
 )
 from application.notifications import Delivery, Notification, Notifications
+from application.phrases import Phrases
 from application.reviews import ReviewReasons
 from application.settings import Preferences
 from application.storage import StorageUnavailableError
@@ -112,6 +114,7 @@ def create_client(repository: MemoryTasks) -> TestClient:
         tasks=tasks,
         preferences=preferences,
         memories=memories,
+        phrases=Phrases(MemoryPhrases(), lambda: NOW),
         notifications=Notifications(
             MemorySubscriptions(), UnusedNotifier(), MemoryHistory(), lambda: NOW
         ),
