@@ -229,24 +229,6 @@ def test_tools_and_fixed_text_are_the_same_at_another_time() -> None:
     assert first["system"][1] != second["system"][1]
 
 
-def test_lasting_part_goes_between_the_others_with_its_own_mark() -> None:
-    bodies: list[dict[str, Any]] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        bodies.append(json.loads(request.content))
-        return success()
-
-    instructions = Instructions("Sé breve", "Hoy es martes", lasting="Le gusta el té")
-    create_model(handler).generate(instructions, [TOOL], HELLO, ignore)
-
-    mark = {"cache_control": {"type": "ephemeral"}}
-    assert bodies[0]["system"] == [
-        {"type": "text", "text": "Sé breve"} | mark,
-        {"type": "text", "text": "Le gusta el té"} | mark,
-        {"type": "text", "text": "Hoy es martes"},
-    ]
-
-
 def test_previous_messages_are_sent_as_text_before_the_new_one() -> None:
     bodies: list[dict[str, Any]] = []
 

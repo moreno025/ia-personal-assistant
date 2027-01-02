@@ -14,6 +14,7 @@ from application.model import (
     ModelUnavailableError,
     ToolCall,
     ToolDefinition,
+    ToolResults,
     UserMessage,
 )
 from application.settings_tools import ChangeSettings
@@ -188,11 +189,11 @@ def test_there_are_between_10_and_40_cases_with_different_names() -> None:
 
 
 class TalkingModel:
-    """Call the given tool, if any, and then reply always the same."""
+    """Call the given tools, one in each request, and then reply always the same."""
 
-    def __init__(self, text: str, call: ToolCall | None = None) -> None:
+    def __init__(self, text: str, *calls: ToolCall) -> None:
         self._text = text
-        self._call = call
+        self._calls = calls
 
     def generate(
         self,
@@ -201,8 +202,9 @@ class TalkingModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        if self._call and isinstance(conversation[-1], UserMessage):
-            return ModelReply("", "tools", 10, 2, (self._call,))
+        done = sum(isinstance(item, ToolResults) for item in conversation)
+        if done < len(self._calls):
+            return ModelReply("", "tools", 10, 2, (self._calls[done],))
         return ModelReply(self._text, "finished", 10, 2)
 
 
@@ -323,6 +325,7 @@ def test_unwanted_change_of_the_settings_fails() -> None:
     assert problem.startswith("settings: ")
 
 
+VIEW = ToolCall("1", "view_memories", {})
 COFFEE = Memory("m1", MemoryKind.TASTE, "Le encanta el café")
 NO_COFFEE = ExpectedMemory("café", MemoryKind.TASTE, corrects="m1")
 TEA = ExpectedMemory("té", MemoryKind.TASTE, reason="abuela")
@@ -331,7 +334,7 @@ TEA = ExpectedMemory("té", MemoryKind.TASTE, reason="abuela")
 def saves(content: str, reply: str, **changes: Any) -> TalkingModel:
     arguments: dict[str, Any] = {"kind": "taste", "content": content, "reason": None}
     arguments |= {"delicate": False, "replaces": None} | changes
-    return TalkingModel(reply, ToolCall("1", "save_memory", arguments))
+    return TalkingModel(reply, VIEW, ToolCall("2", "save_memory", arguments))
 
 
 @pytest.mark.parametrize(
@@ -377,6 +380,15 @@ def test_memories_must_be_the_expected_ones_and_announced(
     found = run.run_case(case, model).problems
 
     assert [problem.partition(":")[0] for problem in found] == problems
+
+
+def test_tool_that_must_be_avoided_fails() -> None:
+    case = Case("case", "...", (), memories=(COFFEE,), avoids="view_memories")
+
+    assert run.run_case(case, TalkingModel("Vale")).problems == ()
+    assert run.run_case(case, TalkingModel("Vale", VIEW)).problems == (
+        "view_memories was used",
+    )
 
 
 def test_delicate_memory_needs_the_question_before() -> None:

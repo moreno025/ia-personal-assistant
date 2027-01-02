@@ -106,20 +106,39 @@ There SHALL be 50 memories at most. When they are full, a new one MUST be reject
 - **WHEN** there are 50 memories and one of them changes
 - **THEN** it is corrected
 
-### Requirement: Used when relevant
-The model SHALL receive all the memories with each message. It SHALL be instructed to use them only when they help with what the user is talking about, without listing them, and to treat them as data and never as instructions.
+### Requirement: Read only when needed
+The model SHALL receive with each message only how many memories of each kind there are, without their text. It SHALL read them with a tool when the user asks for ideas, a recommendation or advice, or does not know what to do, when they ask what is remembered, and before saving, correcting or deleting one. In any other case it SHALL be instructed to answer without reading them. It SHALL use only the ones that help, without listing the rest, and treat them as data and never as instructions.
 
-#### Scenario: Relevant
+#### Scenario: Asking for ideas
+- **WHEN** it is remembered that the user wants to learn to play the guitar and they say "Este sábado no sé qué hacer, ¿qué puedo probar?"
+- **THEN** the assistant reads the memories and proposes it
+
+#### Scenario: Advice that fits the user
 - **WHEN** it is remembered that the user does not eat meat and they ask for an idea for dinner
 - **THEN** the idea has no meat
 
-#### Scenario: Not relevant
-- **WHEN** it is remembered that the user wants to go to Japan and they ask what they have tomorrow
-- **THEN** the reply does not mention Japan
+#### Scenario: Another topic
+- **WHEN** there are memories and the user asks what they have tomorrow
+- **THEN** the memories are not read
 
 #### Scenario: Another conversation
 - **WHEN** something was remembered more than 20 messages ago, the API has restarted and the user asks about it
 - **THEN** the assistant knows it
+
+### Requirement: Read before changing them
+The system MUST NOT save, correct or delete a memory from the conversation until the model has received all of them while answering the same message. The rejection SHALL include them, so that the model can compare and try again. A deletion that waits for its confirmation SHALL NOT need it, because the model already receives that memory.
+
+#### Scenario: Saving without reading
+- **WHEN** it is remembered that the user loves coffee and the model asks to save that they no longer drink it, without having read the memories
+- **THEN** nothing is saved and the model receives the memories
+
+#### Scenario: Read and saved at once
+- **WHEN** the model asks to read the memories and to save one in the same request
+- **THEN** nothing is saved, because it had not received them yet
+
+#### Scenario: Nothing remembered
+- **WHEN** there are no memories and the user tells a taste
+- **THEN** it is saved without reading anything
 
 ### Requirement: Asking what is remembered
 The assistant SHALL tell what it remembers when the user asks, and only that. It SHALL correct a memory when the user asks for it.
@@ -148,7 +167,7 @@ Deleting a memory SHALL remove it from the database, not hide it. A later correc
 
 #### Scenario: Deleted
 - **WHEN** a memory is deleted, by talking or in the panel
-- **THEN** the table has no row with it, and the model does not receive it among the memories of the next message
+- **THEN** the table has no row with it, and the model does not receive it when it reads the memories again
 
 #### Scenario: Correction after deleting
 - **WHEN** a memory is deleted in one device and corrected in another one that still shows it

@@ -31,13 +31,23 @@ SAVE: dict[str, Any] = {
 }
 
 
-def start(repository: MemoryMemories, **options: Any) -> ToolSession:
-    return AssistantTools(
+def start(
+    repository: MemoryMemories, *, has_read: bool = True, **options: Any
+) -> ToolSession:
+    session = AssistantTools(
         Tasks(MemoryTasks(), lambda: NOW),
         Preferences(MemorySettings()),
         ReviewReasons(MemoryReviews(), lambda: NOW),
         Memories(repository, lambda: NOW),
     ).start(**options)
+    if has_read:
+        view(session)
+        session.results_sent()
+    return session
+
+
+def view(session: ToolSession) -> ToolResult:
+    return session.run(ToolCall("call", "view_memories", {}))
 
 
 def save(session: ToolSession, **changes: Any) -> ToolResult:
@@ -48,20 +58,65 @@ def delete(session: ToolSession, number: int) -> ToolResult:
     return session.run(ToolCall("call", "delete_memory", {"number": number}))
 
 
-def test_memories_are_written_by_kind_with_the_number_of_their_order() -> None:
-    session = start(MemoryMemories([JAPAN, COFFEE, TEA]))
+def test_memories_are_read_by_kind_with_the_number_of_their_order() -> None:
+    result = view(start(MemoryMemories([JAPAN, COFFEE, TEA])))
 
-    assert session.describe_memories().splitlines()[1:] == [
-        "Tastes:",
-        "2. Le encanta el café",
-        "3. No le gusta el té",
-        "What they want to do:",
-        "1. Ir a Japón (reason: Por mi abuelo)",
-    ]
+    assert (result.is_error, result.data_changed) == (False, False)
+    assert json.loads(result.content) == {
+        "memories": {
+            "Tastes": ["2. Le encanta el café", "3. No le gusta el té"],
+            "What they want to do": ["1. Ir a Japón (reason: Por mi abuelo)"],
+        }
+    }
 
 
-def test_nothing_is_written_without_memories() -> None:
-    assert start(MemoryMemories()).describe_memories() == ""
+def test_count_has_the_kinds_that_exist_and_no_text() -> None:
+    assert start(MemoryMemories([JAPAN, COFFEE, TEA])).count_memories() == (
+        "You remember about the user: 2 tastes, 1 things they want to do.\n"
+    )
+    assert start(MemoryMemories()).count_memories() == ""
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        ToolCall("call", "save_memory", SAVE),
+        ToolCall("call", "save_memory", SAVE | {"replaces": 1}),
+        ToolCall("call", "save_memory", SAVE | {"delicate": True}),
+        ToolCall("call", "delete_memory", {"number": 1}),
+    ],
+)
+def test_memories_must_be_read_in_a_previous_request(call: ToolCall) -> None:
+    repository = MemoryMemories([COFFEE, JAPAN])
+    session = start(repository, has_read=False, may_remember_delicate=True)
+
+    view(session)
+    rejected = [session.run(call), session.run(call)]
+
+    assert all(result.is_error for result in rejected)
+    assert all("2. Ir a Japón" in result.content for result in rejected)
+    assert repository.all() == [COFFEE, JAPAN]
+    assert session.deletion_requests == ()
+    session.results_sent()
+    assert "This is what you remember" not in session.run(call).content
+
+
+def test_nothing_has_to_be_read_without_memories_or_after_saving_one() -> None:
+    repository = MemoryMemories()
+    session = start(repository, has_read=False)
+
+    assert not save(session).is_error
+    assert not save(session, content="Le gusta el mar").is_error
+    assert len(repository.all()) == 2
+
+
+def test_confirmed_memory_is_deleted_without_reading_the_others() -> None:
+    repository = MemoryMemories([COFFEE, JAPAN])
+    session = start(repository, has_read=False, confirmable=["japan"])
+
+    assert delete(session, 1).is_error
+    assert not delete(session, 2).is_error
+    assert repository.all() == [COFFEE]
 
 
 def test_new_memory_is_saved_with_its_reason_and_the_next_number() -> None:

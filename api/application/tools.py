@@ -13,6 +13,8 @@ from application.memory_tools import (
     ForgettingNotConfirmedError,
     PermissionToRememberError,
     SaveMemory,
+    UnseenMemoriesError,
+    ViewMemories,
 )
 from application.model import ToolCall, ToolDefinition, ToolResult
 from application.plan_tools import (
@@ -58,6 +60,7 @@ TOOLS: dict[str, type[Tool]] = {
         SavePlan,
         ChangeSettings,
         SaveReviewReasons,
+        ViewMemories,
         SaveMemory,
         DeleteMemory,
     )
@@ -86,9 +89,9 @@ class ToolSession:
         """Tell whether the next message can allow remembering something delicate."""
         return self._context.asks_to_remember
 
-    def describe_memories(self) -> str:
-        """Write what is remembered of the user, or nothing."""
-        return self._context.remembered.describe()
+    def count_memories(self) -> str:
+        """Write how much is remembered of the user, or nothing."""
+        return self._context.remembered.count()
 
     def describe_confirmable(self) -> str:
         """Write what this message can confirm, if there is anything."""
@@ -178,6 +181,7 @@ class ToolSession:
             InvalidReasonError,
             InvalidMemoryError,
             MemoryNotFoundError,
+            UnseenMemoriesError,
             PermissionToRememberError,
             ForgettingNotConfirmedError,
         ) as error:
@@ -215,7 +219,7 @@ class AssistantTools:
         pending_plan: DayPlan | None = None,
         may_remember_delicate: bool = False,
     ) -> ToolSession:
-        """Create a session in which the model has not seen any task yet.
+        """Create a session in which the model has not seen any task or memory yet.
 
         Only the tasks and memories in `confirmable` can be deleted, and only
         `pending_plan` can be saved. The memories are read now.

@@ -52,42 +52,50 @@ The port has `add` and `replace` apart, instead of one `save` as in the tasks. A
 
 Two messages at the same instant could leave 51 memories. With one user it is harmless, and avoiding it needs a function in the database.
 
-### 3. All the memories in every message, in their own cached block
+### 3. Read on demand, with a count in every message
 
-`Instructions` gets a third part, `lasting`, empty by default, so the nightly review does not change. The adapter sends it between the other two, with its own cache mark:
+`view_memories` returns all the memories. The current block, which changes with each message, only has a line such as "You remember about the user: 5 tastes, 2 concerns". It takes some 20 tokens and tells the model that there is something to read.
 
-```text
-tools + fixed instructions   <- mark 1, changes with a new version
-memories                     <- mark 2, changes when something is noted
-dates, settings, waiting     <- changes every minute
-conversation                 <- mark 3
-```
+The first version sent all of them with each message, in their own cached block. It was built and measured, and the user changed it because of the result:
 
-Inside the current block, the memories would be written to the cache again with each message. With their own mark, two close messages share them.
+Measured on January 2, 2027 with the real model, 50 invented memories of 200 characters, 18 earlier messages and two messages two minutes apart:
 
-Alternatives: a tool to look the memories up costs one more request and the model may not think of using it; RAG adds a provider and can miss the one that matters, for a list that fits whole.
+| Message | Requests | Input tokens | Read from the cache | Written to it | Output tokens | USD |
+| --- | --- | --- | --- | --- | --- | --- |
+| First | 1 | 12421 | 6682 | 5735 | 352 | 0.019 |
+| Second | 1 | 12551 | 11375 | 1172 | 274 | 0.008 |
 
-Estimate with the prices of `phase-0-3-chat` (2 USD per million input tokens), 30 messages per day and 2.5 requests each. Writing to the cache costs 1.25 times and reading 0.1:
+The second message read the memories from the cache, but the full list takes 4691 tokens, a third more than estimated. With the same 30 messages per day and 2.5 requests each, what that version added to the 8 USD per month was:
 
-| Full list | Tokens | USD per month, always cached | USD per month, never cached between messages |
+| Part | Tokens | USD per month, always cached | USD per month, never cached between messages |
 | --- | --- | --- | --- |
-| 50 usual memories (about 40 tokens) | 2000 | 0.9 | 5 |
-| 50 of 200 characters (about 70 tokens) | 3500 | 1.6 | 9 |
+| 50 memories of 200 characters | 4691 | 2.1 | 11.8 |
+| 50 memories of 80 characters, in proportion | 1900 | 0.8 | 4.7 |
+| New tools and rules | 1100 | 0.5 | 2.8 |
 
-The reality is in between, and the list starts empty. The tools and rules add some hundred cached tokens. The last tasks measure it with a full list; if the total does not fit, the user decides between a lower limit and another one for the month.
+Both messages were answered with a question, in one request, so the 2.5 requests are still the previous measurement.
+
+Reading on demand, three times per day, a full list of long memories adds about 1.5 USD per month, and the tools and rules the same as before: from 10 to 12.3 USD in total, instead of 10.6 to 22.6.
+
+What is lost: the assistant does not take the memories into account on its own, for example when the user asks to note a dinner in a restaurant that they would not like. The user accepts it. If the model does not think of reading them when it should, the evals show it.
+
+`ToolContext.seen` already forces the model to compare a new task with the ones of its day. The same sets are used here: saving, correcting or deleting is rejected until the memories were sent in a previous request of the same message, and the rejection includes them, so a model that forgets to read loses only one request. The code still reads the table in each message, for the count and the confirmations.
+
+Alternatives: RAG adds a provider and can miss the one that matters, for a list that fits whole. An index with a title for each memory would take almost the same as the memories, which are one sentence.
 
 ### 4. Short numbers instead of identifiers
 
 The model sees each memory with a number, in the order in which they were created, grouped by kind. A UUID would take more than half of the tokens of a short memory. `ToolContext` keeps the list read at the start of the message and translates the number, so it cannot point to another memory halfway. One created in the same message takes the next number, and the number of a deleted one is not used again in that message.
 
-### 5. Two tools
+### 5. Three tools
 
 | Tool | Arguments |
 | --- | --- |
+| `view_memories` | None |
 | `save_memory` | `kind`, `content`, `reason` or null, `delicate`, `replaces`: number of the memory that it corrects, or null |
 | `delete_memory` | `number` |
 
-Correcting is the same tool with `replaces`, because the decision is one: new, or a new version of something. There is no tool to read them. Each result has the memory as it is now and reminds the model to announce it, because the block of that message still has the old list.
+Correcting is the same tool with `replaces`, because the decision is one: new, or a new version of something. Each result has the memory as it is now and reminds the model to announce it, because what it read before has the old one.
 
 Joining two memories when the list is full is correcting one and deleting the other, which needs its confirmation. So nothing is lost if the user does not confirm.
 
@@ -133,14 +141,24 @@ Result on January 1, 2027, with the real model: the eight new cases passed 5 tim
 
 The tools and the fixed instructions went from about 5600 to 6700 tokens. It is more than the hundreds that were estimated, but they are usually read from the cache.
 
+On January 2, 2027 two more cases were added, 40 in total: ideas that must read the memories, and the agenda of tomorrow, which must not. With the real model, the ten cases of memories passed 5 times out of 5, and the 40 cases passed once. In that last run, only seven cases read the memories.
+
+| Run | Requests | Input tokens | Read from the cache | Written to it | Output tokens | USD |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cases of memories, 5 times | 119 | 897131 | 721327 | 175466 | 11998 | 0.70 |
+| All the cases | 88 | 663259 | 635059 | 27944 | 9056 | 0.29 |
+
+The tools and the fixed instructions have now about 6900 tokens. Sometimes the model reads the memories when there are none, which costs one request and is harmless.
+
 ## Risks / Trade-offs
 
+- [The model does not read the memories when it should] → The count reminds it in each message, the description of the tool has the cases and one eval checks it. Before changing anything, the code forces it.
 - [The model saves too much, or trivial things] → Every existing case fails if something is saved, the announcement makes it visible and the user can delete it.
 - [Delicate data is not recognized as such] → The instruction has examples and two cases check it. It is not a guarantee; the announcement and the panel are the remedy.
 - [A deleted memory comes back from the last 20 messages] → An instruction, not a guarantee, until those messages are left behind. If it happens, it is announced.
 - [The reply does not announce it] → The result of the tool asks for it and the evals check it. The panel always shows the truth.
-- [The cost goes over 10 EUR with a full list] → It is measured before publishing, and the provider has its own limit, which would stop the assistant.
-- [A memory contains something that looks like an order] → The block says that it is data, and no tool skips its confirmation because of it.
+- [The cost goes over 10 EUR with a full list] → The list is read only when needed, and the provider has its own limit, which would stop the assistant.
+- [A memory contains something that looks like an order] → The instructions say that it is data, and no tool skips its confirmation because of it.
 - [One more read before each reply] → It is a small list by its primary key. If it fails, the message ends as unavailable: replying without knowing the user would look like having forgotten them.
 
 ## Migration Plan

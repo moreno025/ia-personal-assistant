@@ -23,6 +23,10 @@ The user runs every command that reads or changes a database, and allows each ru
 - [x] 3.5 Update the fixed instructions: what to save, the announcement, delicate data, wishes and tasks, when to use them and what stays in the chat; verify that no old rule contradicts them
 - [x] 3.6 Extend the evals with the memories and the eight new cases, and update the limit in the skill `new-tool`; verify the checks with invented replies, without the real model
 - [x] 3.7 Run the evals after telling the user the cost, first the new cases several times and then all of them; verify that all pass and record the tokens in `design.md`
+- [x] 3.8 Update the plan to read the memories only when needed, as the user decided after the measurement, and `docs/`; verify that no document says that they travel in every message
+- [x] 3.9 Add `view_memories` with the skill `new-tool`, the count in the current block and the obligation to read before changing; remove the cached block of 3.1 and 3.2; verify with tests that a normal message has no memory, that reading and changing in the same request is rejected, and that a confirmed deletion does not need it
+- [x] 3.10 Update the fixed instructions and add the two evals; verify the new check with invented replies, without the real model
+- [x] 3.11 Run the evals after telling the user the cost, first the cases of memories several times and then all of them; verify that all pass and record the tokens in `design.md`
 
 ## 4. Endpoints
 
@@ -39,9 +43,9 @@ The user runs every command that reads or changes a database, and allows each ru
 ## 6. Final check
 
 - [ ] 6.1 Run the check command with `--database`, the build and `openspec validate --all --strict`; verify that everything passes
-- [ ] 6.2 Measure with the real model one message and a second one two minutes later, with 50 invented memories and after telling the user the cost; verify the cache in the log, and record in `design.md` the monthly estimate for the user to accept
+- [x] 6.2 Measure with the real model one message and a second one two minutes later, with 50 invented memories and after telling the user the cost; record in `design.md` the monthly estimate for the user to accept. Accepted on January 2, 2027 with the memories read only when needed (3.8)
 - [ ] 6.3 The user tries with the local database: a taste, a trip with its reason, something delicate, a change, and deleting by talking and in the panel; verify that it is remembered after more than 20 messages and a restart
-- [ ] 6.4 Update `README.md` and `docs/structure.md`; verify that every path exists
+- [x] 6.4 Update `README.md` and `docs/structure.md`; verify that every path exists
 - [ ] 6.5 The user applies the migration to the hosted database before merging and repeats a short test in the published app; verify that a memory is kept and then really deleted
 
 ## Workflow follow-up

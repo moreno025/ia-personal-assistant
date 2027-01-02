@@ -79,8 +79,9 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2027-01-01 | The new themes and the more detailed illustration (RF19) still have no phase | The current look is accepted as a first version |
 | 2027-01-01 | The assistant saves memories without asking, but always says so. Health, money and data about other people need the permission of the user first | Asking each time would be tiring, and saving in silence would take the control away from the user |
 | 2027-01-01 | What the user wants to do some day, without a date, is a memory and not a task | A wish would fill the week with things that are not for this week |
-| 2027-01-01 | There can be 50 memories of 200 characters, with the reason included. When they are full, nothing is forgotten on its own | All of them travel in each message, so the limit controls the cost, and only the user decides what is lost |
+| 2027-01-01 | There can be 50 memories of 200 characters, with the reason included. When they are full, nothing is forgotten on its own | The limit controls the cost of reading them, and only the user decides what is lost |
 | 2027-01-01 | A new detail or a clear change corrects the memory, without keeping the previous text | Two memories that contradict each other would confuse the model |
 | 2027-01-01 | Deleting a memory removes its row, but the messages of the chat do not change, and the app says so | The same fact can be in many messages, and promising to erase it everywhere would not be true |
 | 2027-01-01 | The assistant does not write on its own initiative about what it remembers | It is used only when it helps with what the user is talking about |
 | 2027-01-01 | There can be up to 40 evals instead of 30 | The memories need their own cases |
+| 2027-01-02 | The memories are read only when needed: for ideas or advice, if the user asks for them, and before changing one. The other messages only have their number | Sending a full list with each message could take the cost from 8 to 22 USD per month |

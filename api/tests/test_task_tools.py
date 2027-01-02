@@ -199,6 +199,7 @@ def test_every_tool_is_described(tools: AssistantTools) -> None:
         "save_plan",
         "change_settings",
         "save_review_reasons",
+        "view_memories",
         "save_memory",
         "delete_memory",
     ]

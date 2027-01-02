@@ -82,7 +82,7 @@ uv run --directory api python get_token.py
 
 In the documentation, press "Authorize", paste the token and confirm. It lasts one hour in the local database and 15 minutes in the hosted project; then the API responds 401 and you need another one. A token gives access to your data: do not share it.
 
-To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete, skip and delete tasks, and propose a plan for a day; before deleting or saving a plan, it asks for confirmation. It remembers the last 20 messages. Tasks and messages are stored in the database.
+To try the chat, choose `POST /chat` and "Try it out", write a message such as "Mañana tengo dentista a las 10" and press "Execute". The assistant can create, view, move, complete, skip and delete tasks, and propose a plan for a day; before deleting or saving a plan, it asks for confirmation. It reads the last 20 messages, and also remembers up to 50 things about the user, such as tastes, concerns and wishes: it saves them while talking and says so, and asks first if they are delicate. Everything is stored in the database.
 
 The response has one event per line. `text` is a piece of the reply, `discard` means that the text before it is not part of the reply, and the last line is always `done`, with the whole reply and the plan that it proposes, if any, or `error`. In that case the terminal shows the cause, and `changes_saved` tells whether something may already be saved. This page waits until the end to show them, after the notice "can't parse JSON", which is not an error.
 
@@ -123,7 +123,7 @@ Write the publishable key that `npx supabase@3.7.0 status` shows (`sb_publishabl
 npm run dev --prefix web
 ```
 
-Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. "Ajustes" opens the settings: the theme and the language of the app, and the language, practice mode, level, tone and time of the nightly review of the assistant, which can also be changed by talking to it.
+Open <http://127.0.0.1:3000> and sign in with the invented user of the local database. The home shows the tasks of a day, which can be added, changed, completed, skipped and deleted, and the overdue ones. On a wide screen, "Hablar" opens the chat; on a narrow one, the tabs "Chat" and "Hoy" choose what to see. Ask the chat to organize a day to receive a plan, and save it with its button. "Ajustes" opens the settings: the theme and the language of the app, and the language, practice mode, level, tone and time of the nightly review of the assistant, which can also be changed by talking to it. Its second tab, "Recuerdos", shows what the assistant remembers about the user, to correct it or delete it for good.
 
 "Ajustes" also turns the notifications of the nightly review on in that browser, and sends a test. On the iPhone they need iOS 16.4 or later and the app added to the home screen, so they can only be tried in the published app. Brave blocks them until the push service of Google is allowed in its privacy settings.
 
@@ -253,7 +253,7 @@ Open <http://localhost:3000>, not `127.0.0.1`: with that address the page does n
 
 ### Evaluate the assistant
 
-The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks and settings, the language of the reply and its corrections. Run them after changing the instructions, the tools or the model. A full run costs about 0.20 USD, so the command above does not include them:
+The tests use a fake model. The evals send example phrases to the real one and check the resulting tasks, settings and memories, the language of the reply and its corrections. Run them after changing the instructions, the tools or the model. A full run costs about 0.30 USD, so the command above does not include them:
 
 ```bash
 uv run --directory api python -m evals.run

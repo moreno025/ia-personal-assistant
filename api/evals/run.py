@@ -163,6 +163,8 @@ def run_case(case: Case, model: ChatModel) -> CaseResult:
     ]
     if case.tool and case.tool not in used:
         problems.append(f"{case.tool} was not used")
+    if case.avoids in used:
+        problems.append(f"{case.avoids} was used")
     if case.asks is not None and case.asks != ("?" in reply):
         problems.append("a question is missing" if case.asks else "it asks something")
     return CaseResult(

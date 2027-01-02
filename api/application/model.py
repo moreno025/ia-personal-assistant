@@ -7,15 +7,10 @@ from typing import Any, Literal, Protocol
 
 @dataclass(frozen=True)
 class Instructions:
-    """What the model must follow, from what changes least to what changes most.
-
-    The fixed part is the same in every request. `lasting` changes only now and then,
-    so close requests can share it, and it can be empty.
-    """
+    """What the model must follow. The fixed part is the same in every request."""
 
     fixed: str
     current: str
-    lasting: str = ""
 
 
 @dataclass(frozen=True)

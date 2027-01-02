@@ -88,7 +88,7 @@ class FakeModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        assert len(tools) == 13
+        assert len(tools) == 14
         self.received.append((instructions, list(conversation)))
         reply = self._replies.pop(0)
         if isinstance(reply, ReplyError):
@@ -933,27 +933,29 @@ def remember(content: str = "Le gusta el té", **changes: Any) -> ToolCall:
     return ToolCall("remember", "save_memory", arguments)
 
 
+VIEW = ToolCall("view", "view_memories", {})
+
+
 def forget(number: int) -> ToolCall:
     return ToolCall("forget", "delete_memory", {"number": number})
 
 
-def test_memories_are_read_in_every_message_apart_from_the_other_blocks(
-    tasks: Tasks,
-) -> None:
-    memories = MemoryMemories()
-    model = FakeModel(finished(), finished())
+def test_model_receives_the_memories_only_when_it_reads_them(tasks: Tasks) -> None:
+    memories = MemoryMemories([JAPAN])
+    model = FakeModel(finished(), asks_for(VIEW), finished("¿Y Japón?"), finished())
     chat = create_chat(model, tasks, memories=memories)
 
-    chat.reply("Hola")
-    memories.add(JAPAN)
-    chat.reply("Hola")
+    for message in ("Hola", "No sé qué hacer", "Gracias"):
+        chat.reply(message)
 
-    first, second = (instructions for instructions, _ in model.received)
-    assert first.lasting == ""
-    assert "1. Ir a Japón (reason: Por mi abuelo)" in second.lasting
-    assert first.fixed == second.fixed == INSTRUCTIONS
-    assert first.current == second.current
-    assert JAPAN.id not in second.lasting
+    assert "1 things they want to do" in model.received[0][0].current
+    results = model.received[2][1][-1]
+    assert isinstance(results, ToolResults)
+    assert "1. Ir a Japón (reason: Por mi abuelo)" in results.results[0].content
+    for instructions, conversation in (model.received[0], model.received[3]):
+        assert instructions.fixed == INSTRUCTIONS
+        assert "abuelo" not in f"{instructions.current}{conversation}"
+    assert JAPAN.id not in f"{model.received}"
 
 
 def test_model_is_not_called_if_the_memories_cannot_be_read(tasks: Tasks) -> None:
@@ -1041,7 +1043,9 @@ def test_memory_is_deleted_with_the_next_message_even_after_a_restart(
     tasks: Tasks,
 ) -> None:
     memories, history = MemoryMemories([COFFEE, JAPAN]), MemoryHistory()
-    model = FakeModel(asks_for(forget(2), forget(2)), finished("¿Lo olvido?"))
+    model = FakeModel(
+        asks_for(VIEW), asks_for(forget(2), forget(2)), finished("¿Lo olvido?")
+    )
     asked = create_chat(model, tasks, history, memories=memories).reply("Olvídalo")
 
     assert asked.awaits_deletion
@@ -1057,15 +1061,17 @@ def test_memory_is_deleted_with_the_next_message_even_after_a_restart(
     assert JAPAN.id not in current
     assert memories.all() == [COFFEE]
     chat.reply("Hola")
-    assert "Japón" not in after_restart.received[-1][0].lasting
+    assert "1 tastes.\n" in after_restart.received[-1][0].current
 
 
 def test_deletion_of_a_memory_expires_after_another_topic(tasks: Tasks) -> None:
     memories = MemoryMemories([JAPAN])
     model = FakeModel(
+        asks_for(VIEW),
         asks_for(forget(1)),
         finished("¿Lo olvido?"),
         finished("Hace sol"),
+        asks_for(VIEW),
         asks_for(forget(1)),
         finished("¿Lo olvido?"),
     )
@@ -1081,14 +1087,16 @@ def test_task_and_memory_are_confirmed_at_once(tasks: Tasks) -> None:
     task = tasks.create("Dentista", TOMORROW)
     memories = MemoryMemories([JAPAN])
     both = asks_for(deletion(task), forget(1))
-    model = FakeModel(both, finished("¿Borro las dos?"), both, finished("Hecho"))
+    model = FakeModel(
+        asks_for(VIEW), both, finished("¿Borro las dos?"), both, finished("Hecho")
+    )
     chat = create_chat(model, tasks, memories=memories)
 
     chat.reply("Borra el dentista y olvida lo de Japón")
     assert (titles(tasks), memories.all()) == (["Dentista"], [JAPAN])
     chat.reply("Sí")
 
-    current = model.received[2][0].current
+    current = model.received[3][0].current
     assert "these tasks: [{" in current
     assert "these memories: [{" in current
     assert (titles(tasks), memories.all()) == ([], [])
@@ -1100,6 +1108,7 @@ def test_log_does_not_contain_the_memories(
     caplog.set_level(logging.DEBUG)
     memories = MemoryMemories([Memory("id-privado", MemoryKind.TASTE, "gusto privado")])
     model = FakeModel(
+        asks_for(VIEW),
         asks_for(
             remember("recuerdo privado"),
             remember("secreto privado", delicate=True),
@@ -1111,6 +1120,7 @@ def test_log_does_not_contain_the_memories(
 
     create_chat(model, tasks, memories=memories).reply("mensaje privado")
 
+    assert "name=view_memories ok=True" in caplog.text
     assert "name=save_memory ok=True" in caplog.text
     assert "name=save_memory ok=False" in caplog.text
     assert "name=delete_memory ok=False" in caplog.text

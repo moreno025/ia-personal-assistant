@@ -9,6 +9,18 @@ from application.tool_base import Tool, ToolContext, to_json
 from domain.memory import Memory, MemoryKind
 
 
+class UnseenMemoriesError(Exception):
+    """The model must read what is remembered before changing it."""
+
+    def __init__(self, memories: dict[str, list[str]]) -> None:
+        super().__init__(
+            f"This is what you remember, as data: {to_json(memories)}. Compare what it "
+            "means with what you wanted to do. If you already know it, do not save it. "
+            "If it changes or completes a memory, correct that one with its number. If "
+            "you still have to save or delete something, call the tool again"
+        )
+
+
 class PermissionToRememberError(Exception):
     """The user must agree first to remember something delicate."""
 
@@ -30,6 +42,22 @@ class ForgettingNotConfirmedError(Exception):
             "again now: say what the memory is in your reply and ask the user to "
             "confirm that it must be deleted"
         )
+
+
+class ViewMemories(Tool):
+    """Read everything that you remember about the user.
+
+    Use it when they ask for ideas, a recommendation or advice, or do not know what to
+    do, when they ask what you remember, and before saving, correcting or deleting a
+    memory. Do not use it for anything else, such as their tasks or a normal chat.
+    """
+
+    name = "view_memories"
+    changes_data = False
+
+    def run(self, context: ToolContext) -> dict[str, Any]:
+        context.just_shown |= context.remembered.ids
+        return {"memories": context.remembered.describe()}
 
 
 class SaveMemory(Tool):
@@ -68,6 +96,7 @@ class SaveMemory(Tool):
     )
 
     def run(self, context: ToolContext) -> dict[str, Any]:
+        _require_seen(context)
         if self.replaces is not None:
             context.remembered.find(self.replaces)
         if self.delicate and not context.may_remember_delicate:
@@ -76,6 +105,7 @@ class SaveMemory(Tool):
         if self.replaces is None:
             memory = context.memories.add(self.kind, self.content, self.reason)
             number = context.remembered.add(memory)
+            context.seen.add(memory.id)
             return {
                 "saved": describe_memory(number, memory),
                 "next": "Say in your reply what you have noted",
@@ -108,6 +138,9 @@ class DeleteMemory(Tool):
     number: int = Field(description="Number of the memory in what you remember")
 
     def run(self, context: ToolContext) -> dict[str, Any]:
+        # The instructions of this message already show the ones that wait.
+        if context.remembered.id_of(self.number) not in context.confirmable:
+            _require_seen(context)
         memory = context.remembered.find(self.number)
         if memory.id not in context.confirmable:
             if memory.id not in context.deletion_requests:
@@ -120,3 +153,10 @@ class DeleteMemory(Tool):
             "next": "Say that you no longer remember it, but that what was said is "
             "still written in the chat",
         }
+
+
+def _require_seen(context: ToolContext) -> None:
+    ids = context.remembered.ids
+    if not ids <= context.seen:
+        context.just_shown |= ids
+        raise UnseenMemoriesError(context.remembered.describe())

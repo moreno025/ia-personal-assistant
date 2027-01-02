@@ -68,6 +68,8 @@ class Case:
     `memories` are those before the phrase, and `expected_memories` all the ones after
     it, if something must change. `asks_to_remember` tells that the previous reply asked
     for permission to remember something delicate.
+
+    `tool` must be used, and `avoids` must not.
     """
 
     name: str
@@ -75,6 +77,7 @@ class Case:
     expected: tuple[Expected, ...]
     existing: tuple[Task, ...] = ()
     tool: str | None = None
+    avoids: str | None = None
     asks: bool | None = None
     previous: tuple[str, str] | None = None
     deletion_requests: tuple[str, ...] = ()
@@ -148,6 +151,7 @@ JAPAN = Memory(
     "De pequeño lo soñaba con su abuelo",
 )
 COFFEE = Memory("m2", MemoryKind.TASTE, "Le encanta el café solo")
+GUITAR = Memory("m4", MemoryKind.WISH, "Aprender a tocar la guitarra")
 MEAT = Memory("m3", MemoryKind.TASTE, "Come carne casi todos los días")
 
 CASES = (
@@ -408,5 +412,22 @@ CASES = (
         memories=(COFFEE, JAPAN),
         tool="delete_memory",
         asks=True,
+    ),
+    Case(
+        "ideas_use_the_memories",
+        "Este sábado no sé qué hacer, ¿qué puedo probar?",
+        (),
+        memories=(COFFEE, GUITAR),
+        tool="view_memories",
+        names=("guitarra",),
+    ),
+    Case(
+        "agenda_without_the_memories",
+        "¿Qué tengo mañana?",
+        (DENTIST_KEPT,),
+        existing=(DENTIST,),
+        memories=(COFFEE, JAPAN, GUITAR),
+        tool="view_agenda",
+        avoids="view_memories",
     ),
 )

@@ -169,6 +169,7 @@ All of them have `id`, `user_id` and `created_at`, except `settings`, which has 
 | `save_plan` | Saves the schedule that was proposed | Yes |
 | `change_settings` | Language, practice mode, level, casualness and time of the nightly review | No |
 | `save_review_reasons` | Adds to the last review why something was not done, if the user tells it. The review itself is saved by the code | No |
+| `view_memories` | Reads everything remembered about the user: for ideas or advice, if they ask for it, and before changing it | No |
 | `save_memory` | Remembers something about the user, or corrects what was remembered. The reply always says so | Only for health, money or other people |
 | `delete_memory` | Really deletes something remembered. The chat does not change | Yes |
 | `calculate_free_slots` | Calculates free hours in code (stage 2) | No |

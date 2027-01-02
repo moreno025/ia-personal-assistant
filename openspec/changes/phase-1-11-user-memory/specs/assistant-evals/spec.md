@@ -36,6 +36,10 @@ An eval SHALL be judged by the tasks that exist afterwards, the tools used, the 
 - **WHEN** the phrase has nothing to remember and the model saves a memory
 - **THEN** the eval fails
 
+#### Scenario: Memories read without need
+- **WHEN** the phrase asks for the agenda of tomorrow and the model reads the memories
+- **THEN** the eval fails
+
 #### Scenario: Memory not announced
 - **WHEN** a memory is saved and the reply does not mention it
 - **THEN** the eval fails
