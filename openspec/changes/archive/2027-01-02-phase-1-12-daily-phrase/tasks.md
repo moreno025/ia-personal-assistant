@@ -35,8 +35,8 @@ The user runs every command that reads or changes a database.
 - [x] 6.1 Run the check command with `--database`, the build and `openspec validate --all --strict`; verify that everything passes
 - [x] 6.2 Update `README.md` and `docs/structure.md`; verify that every path exists
 - [x] 6.3 The user tries with the local database: adding, correcting and deleting phrases, and changing the language; verify that the phrase stays the same after a restart
-- [ ] 6.4 Prepare the SQL of the first load outside the repository and check it against the rules of the domain; the user reviews the English versions, and it is verified that no file in Git contains the list
-- [ ] 6.5 The user applies the migration to the hosted database before merging, and runs the first load after publishing; verify that the tab counts all of them and that the phone and the computer show the same phrase
+- [x] 6.4 Prepare the SQL of the first load outside the repository and check it against the rules of the domain; the user reviews the English versions, and it is verified that no file in Git contains the list
+- [x] 6.5 The user applies the migration to the hosted database before merging, and runs the first load after publishing; verify that the tab counts all of them and that the phone and the computer show the same phrase
 
 ## Workflow follow-up
 

@@ -1,14 +1,14 @@
 # Progress
 
-- **Current phase:** 1.12, phrase of the day (RF14)
-- **Active OpenSpec change:** `phase-1-12-daily-phrase`
-- **Last closed phase:** 1.11, memory of the user (RF13)
+- **Current phase:** none
+- **Active OpenSpec change:** none
+- **Last closed phase:** 1.12, phrase of the day (RF14). Stage 1 is finished
 
 ## Next step
 
-Implement `phase-1-12-daily-phrase`, following its `tasks.md`.
+Propose 2.1, the base schedule and `calculate_free_slots`.
 
-Afterwards: 2.1, the base schedule and `calculate_free_slots`. Searching everything (RF12) waits until stage 2 is finished.
+Searching everything (RF12) waits until stage 2 is finished.
 
 ## Open problems
 
