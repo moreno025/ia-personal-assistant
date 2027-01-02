@@ -1,12 +1,12 @@
 # Progress
 
 - **Current phase:** 1.11, memory of the user (RF13), approved on January 1, 2027
-- **Active OpenSpec change:** `phase-1-11-user-memory`, everything written, and the evals passed. The final check is missing
+- **Active OpenSpec change:** `phase-1-11-user-memory`, everything written and checked locally. Only publishing it is missing
 - **Last closed phase:** 1.10, coding agent harness
 
 ## Next step
 
-Continue 1.11 with the final check: tasks 6.1, 6.3 and 6.5, which need the user.
+Continue 1.11 with task 6.5: the pull request, the migration in the hosted database, merging, and a short test in the published app.
 
 Afterwards: 1.12, phrase of the day (RF14), and then 2.1, the base schedule and `calculate_free_slots`. Searching everything (RF12) waits until stage 2 is finished.
 
