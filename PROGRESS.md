@@ -1,12 +1,12 @@
 # Progress
 
 - **Current phase:** 1.11, memory of the user (RF13), approved on January 1, 2027
-- **Active OpenSpec change:** `phase-1-11-user-memory`, groups 1 to 4 done: the API is finished
+- **Active OpenSpec change:** `phase-1-11-user-memory`, groups 1 to 5 done: the API and the web app are finished
 - **Last closed phase:** 1.10, coding agent harness
 
 ## Next step
 
-Continue 1.11 from task 5.1, the web app, with `/opsx:apply`.
+Continue 1.11 from task 6.1, the final check, with `/opsx:apply`.
 
 Afterwards: 1.12, phrase of the day (RF14), and then 2.1, the base schedule and `calculate_free_slots`. Searching everything (RF12) waits until stage 2 is finished.
 

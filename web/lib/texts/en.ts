@@ -36,6 +36,47 @@ export const en: Texts = {
   settings: {
     title: "Settings",
     close: "Close",
+    tabs: { preferences: "Preferences", memories: "Memories" },
+    memories: {
+      title: "What the assistant remembers about you",
+      scope: "On all your devices, from the next message.",
+      loading: "Loading the memories…",
+      loadFailed: "The memories could not be loaded.",
+      loadAgain: "Try again",
+      signIn: "Sign in",
+      count: (number: number, limit: number) => `${number} of ${limit}`,
+      empty:
+        "It does not remember anything yet. Memories are created by talking: tell it what you like, what worries you or what you want to do some day.",
+      groups: {
+        taste: "Tastes",
+        concern: "Concerns",
+        wish: "What you want to do",
+        about: "Other facts",
+      },
+      because: (reason: string) => `Reason: ${reason}`,
+      correct: "Correct",
+      delete: "Delete",
+      actionOn: (action: string, content: string) => `${action}: ${content}`,
+      confirmDelete: (content: string) =>
+        `Delete “${content}”? This cannot be undone. What you said will still be written in the chat.`,
+      gone: "That memory had already been deleted somewhere else.",
+      form: {
+        content: "Memory",
+        reason: "Reason (optional)",
+        hint: "200 characters at most between the two.",
+        kind: "Group",
+        save: "Save",
+        saving: "Saving…",
+        cancel: "Cancel",
+      },
+      problems: {
+        blank: "The memory is empty. Write something or delete it.",
+        too_long: "It is too long: 200 characters at most, with the reason.",
+        repeated: "There is already another memory like this one.",
+        unavailable: "The change was not saved. Try again.",
+        expired: "Your session has ended. The last change was not saved.",
+      },
+    },
     app: {
       title: "App",
       scope: "Only in this browser.",

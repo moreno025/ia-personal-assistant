@@ -30,11 +30,11 @@ The user runs every command that reads or changes a database, and allows each ru
 
 ## 5. Tab of the panel
 
-- [ ] 5.1 Create the routes `app/api/memories`; verify with a simulated API the reading, a correction, a deletion, a rejection with its code, an invalid identifier and a request from another site
-- [ ] 5.2 Write the types, the client and the reducer of `lib/memories/`; verify with tests the loading, each change, a change that is not saved, a memory already deleted and the expired session
-- [ ] 5.3 Add the two tabs to the panel; verify with tests the arrow keys, the selected tab, Escape, and that the settings work as before
-- [ ] 5.4 Create the list, the form and the confirmation in both languages; verify with tests the scenarios of `specs/web-memory/spec.md`
-- [ ] 5.5 Check in the browser, at 390 and 1440 pixels, in both themes and both languages, with no memories and with 50; verify that no text is cut off and that the contrast is enough
+- [x] 5.1 Create the routes `app/api/memories`; verify with a simulated API the reading, a correction, a deletion, a rejection with its code, an invalid identifier and a request from another site
+- [x] 5.2 Write the types, the client and the reducer of `lib/memories/`; verify with tests the loading, each change, a change that is not saved, a memory already deleted and the expired session
+- [x] 5.3 Add the two tabs to the panel; verify with tests the arrow keys, the selected tab, Escape, and that the settings work as before
+- [x] 5.4 Create the list, the form and the confirmation in both languages; verify with tests the scenarios of `specs/web-memory/spec.md`
+- [x] 5.5 Check in the browser, at 390 and 1440 pixels, in both themes and both languages, with no memories and with 50; verify that no text is cut off and that the contrast is enough
 
 ## 6. Final check
 

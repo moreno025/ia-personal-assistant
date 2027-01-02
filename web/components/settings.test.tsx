@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDialogs } from "@/lib/agenda/fake-tasks";
+import { fakeMemories, memory } from "@/lib/memories/fake-memories";
 import { fakeSettings } from "@/lib/settings/fake-settings";
 import type { AssistantSettings } from "@/lib/settings/settings";
 import { textsFor } from "@/lib/texts";
@@ -194,4 +195,69 @@ test("the language of the app is remembered and the page is drawn again", async 
   expect(document.cookie).toContain("language=en");
   expect(refresh).toHaveBeenCalledOnce();
   expect(server.changes).toEqual([]);
+});
+
+const tab = (name: string) => screen.getByRole("tab", { name });
+const isSelected = (name: string) =>
+  tab(name).getAttribute("aria-selected") === "true";
+
+test("the other tab replaces the settings, which are first when opening again", async () => {
+  fakeMemories(memory("Le encanta el café"));
+  await open();
+  expect(isSelected(texts.tabs.preferences)).toBe(true);
+
+  await user.click(tab(texts.tabs.memories));
+  expect(await screen.findByText("Le encanta el café")).toBeDefined();
+  expect(isSelected(texts.tabs.memories)).toBe(true);
+  expect(isSelected(texts.tabs.preferences)).toBe(false);
+  expect(screen.queryByText(assistant.title)).toBeNull();
+  expect(screen.getByRole("tabpanel", { name: texts.tabs.memories })).toBeDefined();
+  expect(screen.getByRole("dialog", { name: texts.title })).toBeDefined();
+
+  await press(texts.close);
+  await press(texts.title);
+  expect(isSelected(texts.tabs.preferences)).toBe(true);
+  await waitFor(() => expect(isPressed(assistant.tones.buddy)).toBe(true));
+});
+
+test("the arrows change the tab, and only the selected one is in the tab order", async () => {
+  fakeMemories();
+  await open();
+  await user.tab();
+  expect(document.activeElement).toBe(tab(texts.tabs.preferences));
+
+  for (const [key, name] of [
+    ["ArrowRight", texts.tabs.memories],
+    ["ArrowRight", texts.tabs.preferences],
+    ["ArrowLeft", texts.tabs.memories],
+  ]) {
+    await user.keyboard(`{${key}}`);
+    expect(isSelected(name)).toBe(true);
+    expect(document.activeElement).toBe(tab(name));
+  }
+  expect(tab(texts.tabs.preferences).tabIndex).toBe(-1);
+
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(button(texts.close));
+});
+
+test.each([texts.tabs.preferences, texts.tabs.memories])(
+  "Escape closes the panel from the tab %s",
+  async (name) => {
+    fakeMemories();
+    await open();
+    await user.click(tab(name));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button(texts.title));
+  },
+);
+
+test("the theme that was chosen is kept after changing the tab", async () => {
+  fakeMemories();
+  await open();
+  await press(all.theme.names.snow);
+  await user.click(tab(texts.tabs.memories));
+  await user.click(tab(texts.tabs.preferences));
+  expect(isPressed(all.theme.names.snow)).toBe(true);
 });

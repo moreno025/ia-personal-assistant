@@ -23,6 +23,7 @@ test("no English text is empty or was left in Spanish", () => {
     .filter(([path, text]) => !text.trim() || spanish.get(path) === text)
     .map(([path]) => path);
   expect(same).toEqual([
+    ".settings.memories.actionOn",
     ".settings.assistant.tones.formal",
     ".tabs.chat",
     ".agenda.duration",

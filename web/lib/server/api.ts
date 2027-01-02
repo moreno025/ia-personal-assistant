@@ -3,11 +3,13 @@ import "server-only";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { isRejection } from "@/lib/agenda/agenda";
+import { isMemoryRejection } from "@/lib/memories/memories";
 
 import { readApiUrl } from "./config";
 import { readSession, RequestCookies, signOut } from "./session";
 
 const HEADERS_DEADLINE_MS = 15_000;
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 type ApiRequest = { method: string; body?: string };
 
@@ -102,13 +104,25 @@ export async function forwardChange(
   return forwardToApi(request, path, await request.text());
 }
 
+/** Like `forwardChange`, for the element of a list. */
+export async function forwardItemChange(
+  request: NextRequest,
+  path: string,
+  id: string,
+): Promise<Response> {
+  // Another text could point to a different endpoint of the API.
+  if (!UUID.test(id)) return new Response(null, { status: 404 });
+  return forwardChange(request, `${path}/${id}`);
+}
+
 /** Return the code of a rule that the page can explain, and nothing else. */
 async function readRejection(response: Response): Promise<string | null> {
   try {
     const { detail } = (await response.json()) as {
       detail?: { code?: unknown };
     };
-    return isRejection(detail?.code) ? detail.code : null;
+    const code = detail?.code;
+    return isRejection(code) || isMemoryRejection(code) ? code : null;
   } catch {
     return null;
   }
