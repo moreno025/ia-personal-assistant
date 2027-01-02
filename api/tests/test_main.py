@@ -349,6 +349,66 @@ def test_log_has_nothing_private_when_changing_memories(
         assert private not in caplog.text
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_log_has_nothing_private_when_using_phrases(
+    works: bool,
+    log_levels: None,
+    session: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    phrase_id = "10000000-0000-4000-8000-000000000001"
+    row = {
+        "id": phrase_id,
+        "text": "frase privada",
+        "author": "persona privada",
+        "work": None,
+        "text_en": None,
+        "author_en": None,
+        "work_en": None,
+        "shown_on": None,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if works or request.method == "GET":
+            return httpx.Response(200, json=[row], request=request)
+        body = {"code": "23514", "message": f"frase privada {phrase_id}"}
+        return httpx.Response(400, json=body, request=request)
+
+    create = supabase_client.create_supabase_client
+    monkeypatch.setattr(
+        supabase_client,
+        "create_supabase_client",
+        lambda url, secret_key: create(url, secret_key, httpx.MockTransport(handler)),
+    )
+    # The test client also logs the addresses that it requests.
+    caplog.set_level(logging.WARNING, "httpx2")
+    caplog.set_level(logging.INFO)
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
+    path = f"/phrases/{phrase_id}"
+
+    statuses = [
+        client.get("/phrases").status_code,
+        client.get("/phrases/today").status_code,
+        client.post("/phrases", json={"text": "otra privada"}).status_code,
+        client.patch(path, json={"text": "otra privada"}).status_code,
+        client.patch(path, json={"text": " "}).status_code,
+        client.delete(path).status_code,
+    ]
+    for method, address in (("PATCH", path), ("GET", "/phrases/today")):
+        logging.getLogger("uvicorn.access").info(
+            '%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", method, address, "1.1", 200
+        )
+
+    assert statuses == (
+        [200, 200, 201, 200, 422, 204] if works else [200, 503, 503, 503, 422, 503]
+    )
+    assert "PATCH /phrases/{id} HTTP/1.1" in caplog.text
+    assert "GET /phrases/today HTTP/1.1" in caplog.text
+    for private in ("privada", phrase_id, USER_ID):
+        assert private not in caplog.text
+
+
 def test_public_key_belongs_to_the_configured_private_one(session: None) -> None:
     client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
 
