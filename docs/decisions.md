@@ -85,3 +85,4 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2027-01-01 | The assistant does not write on its own initiative about what it remembers | It is used only when it helps with what the user is talking about |
 | 2027-01-01 | There can be up to 40 evals instead of 30 | The memories need their own cases |
 | 2027-01-02 | The memories are read only when needed: for ideas or advice, if the user asks for them, and before changing one. The other messages only have their number | Sending a full list with each message could take the cost from 8 to 22 USD per month |
+| 2027-01-02 | There is no phase to save tokens for now: the real cost is reviewed from February 2, 2027 | With the current use the estimate is below the limit, and sending fewer messages, summarizing them or a cache of one hour save little |
