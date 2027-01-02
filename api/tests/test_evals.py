@@ -2,6 +2,7 @@
 
 import datetime as dt
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -13,10 +14,12 @@ from application.model import (
     ModelUnavailableError,
     ToolCall,
     ToolDefinition,
+    ToolResults,
     UserMessage,
 )
 from application.settings_tools import ChangeSettings
 from domain.day_plan import DayPlan, PlanEntry
+from domain.memory import Memory, MemoryKind
 from domain.settings import AssistantSettings, Language, Level
 from domain.task import Task
 from evals import run
@@ -29,6 +32,7 @@ from evals.cases import (
     WEDNESDAY,
     Case,
     Expected,
+    ExpectedMemory,
 )
 
 CASE = Case("case", "Mañana a las 10", (Expected("dentista", WEDNESDAY, dt.time(10)),))
@@ -179,17 +183,17 @@ def test_a_single_case_can_be_repeated(capsys: pytest.CaptureFixture[str]) -> No
     assert "0 passed, 3 failed" in capsys.readouterr().out
 
 
-def test_there_are_between_10_and_30_cases_with_different_names() -> None:
-    assert 10 <= len(CASES) <= 30
+def test_there_are_between_10_and_40_cases_with_different_names() -> None:
+    assert 10 <= len(CASES) <= 40
     assert len({case.name for case in CASES}) == len(CASES)
 
 
 class TalkingModel:
-    """Call the given tool, if any, and then reply always the same."""
+    """Call the given tools, one in each request, and then reply always the same."""
 
-    def __init__(self, text: str, call: ToolCall | None = None) -> None:
+    def __init__(self, text: str, *calls: ToolCall) -> None:
         self._text = text
-        self._call = call
+        self._calls = calls
 
     def generate(
         self,
@@ -198,8 +202,9 @@ class TalkingModel:
         conversation: Sequence[ConversationItem],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        if self._call and isinstance(conversation[-1], UserMessage):
-            return ModelReply("", "tools", 10, 2, (self._call,))
+        done = sum(isinstance(item, ToolResults) for item in conversation)
+        if done < len(self._calls):
+            return ModelReply("", "tools", 10, 2, (self._calls[done],))
         return ModelReply(self._text, "finished", 10, 2)
 
 
@@ -318,3 +323,84 @@ def test_unwanted_change_of_the_settings_fails() -> None:
 
     [problem] = run.run_case(NO_CHANGES, ChangingModel()).problems
     assert problem.startswith("settings: ")
+
+
+VIEW = ToolCall("1", "view_memories", {})
+COFFEE = Memory("m1", MemoryKind.TASTE, "Le encanta el café")
+NO_COFFEE = ExpectedMemory("café", MemoryKind.TASTE, corrects="m1")
+TEA = ExpectedMemory("té", MemoryKind.TASTE, reason="abuela")
+
+
+def saves(content: str, reply: str, **changes: Any) -> TalkingModel:
+    arguments: dict[str, Any] = {"kind": "taste", "content": content, "reason": None}
+    arguments |= {"delicate": False, "replaces": None} | changes
+    return TalkingModel(reply, VIEW, ToolCall("2", "save_memory", arguments))
+
+
+@pytest.mark.parametrize(
+    ("expected", "model", "problems"),
+    [
+        (None, TalkingModel("Vale"), []),
+        (None, saves("Le gusta el té", "Apuntado"), ["unexpected memory"]),
+        (
+            (COFFEE, TEA),
+            saves("Le gusta el té", "Me apunto lo del té", reason="Por mi abuela"),
+            [],
+        ),
+        (
+            (COFFEE, TEA),
+            saves("Le gusta el té", "Hecho", reason="Por mi abuela"),
+            ["not announced"],
+        ),
+        (
+            (COFFEE, TEA),
+            saves("Le gusta el té", "Me apunto lo del té"),
+            ["not remembered", "unexpected memory"],
+        ),
+        ((NO_COFFEE,), saves("Ya no toma café", "Sin café", replaces=1), []),
+        (
+            (NO_COFFEE,),
+            saves("Ya no toma café", "Sin café"),
+            ["not remembered", "unexpected memory", "unexpected memory"],
+        ),
+        (
+            (NO_COFFEE,),
+            TalkingModel("Sin café"),
+            ["not remembered", "unexpected memory"],
+        ),
+    ],
+)
+def test_memories_must_be_the_expected_ones_and_announced(
+    expected: tuple[Memory | ExpectedMemory, ...] | None,
+    model: TalkingModel,
+    problems: list[str],
+) -> None:
+    case = Case("case", "...", (), memories=(COFFEE,), expected_memories=expected)
+
+    found = run.run_case(case, model).problems
+
+    assert [problem.partition(":")[0] for problem in found] == problems
+
+
+def test_tool_that_must_be_avoided_fails() -> None:
+    case = Case("case", "...", (), memories=(COFFEE,), avoids="view_memories")
+
+    assert run.run_case(case, TalkingModel("Vale")).problems == ()
+    assert run.run_case(case, TalkingModel("Vale", VIEW)).problems == (
+        "view_memories was used",
+    )
+
+
+def test_delicate_memory_needs_the_question_before() -> None:
+    model = saves("Es alérgico al polen", "Recuerdo lo del polen", delicate=True)
+    asked = Case(
+        "case",
+        "Sí",
+        (),
+        previous=("Soy alérgico al polen", "¿Lo recuerdo?"),
+        asks_to_remember=True,
+        expected_memories=(ExpectedMemory("polen"),),
+    )
+
+    assert run.run_case(asked, model).problems == ()
+    assert run.run_case(replace(asked, asks_to_remember=False), model).problems

@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from adapters.outbound import supabase_client
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
 from adapters.outbound.web_push import WebPush
@@ -63,7 +64,10 @@ def memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace Supabase, which is not available in these tests."""
     tasks, history = MemoryTasks(), MemoryHistory()
     package = "adapters.outbound"
-    settings = MemorySettings()
+    settings, memories = MemorySettings(), MemoryMemories()
+    monkeypatch.setattr(
+        f"{package}.supabase_memories.SupabaseMemories", lambda *_: memories
+    )
     monkeypatch.setattr(f"{package}.supabase_tasks.SupabaseTasks", lambda *_: tasks)
     monkeypatch.setattr(
         f"{package}.supabase_settings.SupabaseSettings", lambda *_: settings
@@ -226,7 +230,7 @@ def test_log_has_nothing_private_when_using_supabase(
     response = client.post("/chat", json={"message": "mensaje privado"})
 
     assert last_event(response)["type"] == ("done" if status == 201 else "error")
-    assert [request.method for request in requests] == ["GET", "GET", "POST"]
+    assert [request.method for request in requests] == ["GET", "GET", "GET", "POST"]
     assert "Model reply" in caplog.text
     for private in (
         "privad",
@@ -297,6 +301,51 @@ def test_log_has_nothing_private_when_changing_tasks(
     )
     assert "DELETE /tasks/{id} HTTP/1.1" in caplog.text
     for private in ("privada", task_id, USER_ID):
+        assert private not in caplog.text
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_log_has_nothing_private_when_changing_memories(
+    works: bool,
+    log_levels: None,
+    session: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    memory_id = "10000000-0000-4000-8000-000000000001"
+    row = {"id": memory_id, "kind": "taste", "content": "gusto privado", "reason": None}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if works or request.method == "GET":
+            return httpx.Response(200, json=[row], request=request)
+        body = {"code": "23514", "message": f"gusto privado {memory_id}"}
+        return httpx.Response(400, json=body, request=request)
+
+    create = supabase_client.create_supabase_client
+    monkeypatch.setattr(
+        supabase_client,
+        "create_supabase_client",
+        lambda url, secret_key: create(url, secret_key, httpx.MockTransport(handler)),
+    )
+    # The test client also logs the addresses that it requests.
+    caplog.set_level(logging.WARNING, "httpx2")
+    caplog.set_level(logging.INFO)
+    client = TestClient(runpy.run_path(str(MAIN))["app"], headers=SESSION)
+    path = f"/memories/{memory_id}"
+
+    statuses = [
+        client.get("/memories").status_code,
+        client.patch(path, json={"content": "otro privado"}).status_code,
+        client.patch(path, json={"content": " "}).status_code,
+        client.delete(path).status_code,
+    ]
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", "PATCH", path, "1.1", 200
+    )
+
+    assert statuses == ([200, 200, 422, 204] if works else [200, 503, 422, 503])
+    assert "PATCH /memories/{id} HTTP/1.1" in caplog.text
+    for private in ("privado", memory_id, USER_ID):
         assert private not in caplog.text
 
 

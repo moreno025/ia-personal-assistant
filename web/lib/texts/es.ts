@@ -37,6 +37,47 @@ export const es = {
   settings: {
     title: "Ajustes",
     close: "Cerrar",
+    tabs: { preferences: "Preferencias", memories: "Recuerdos" },
+    memories: {
+      title: "Lo que el asistente recuerda de ti",
+      scope: "En todos tus dispositivos, desde el próximo mensaje.",
+      loading: "Cargando los recuerdos…",
+      loadFailed: "No se han podido cargar los recuerdos.",
+      loadAgain: "Volver a intentarlo",
+      signIn: "Iniciar sesión",
+      count: (number: number, limit: number) => `${number} de ${limit}`,
+      empty:
+        "Todavía no recuerda nada. Los recuerdos se crean hablando: cuéntale lo que te gusta, lo que te preocupa o lo que quieres hacer algún día.",
+      groups: {
+        taste: "Gustos",
+        concern: "Preocupaciones",
+        wish: "Lo que quieres hacer",
+        about: "Otros datos",
+      },
+      because: (reason: string) => `Motivo: ${reason}`,
+      correct: "Corregir",
+      delete: "Borrar",
+      actionOn: (action: string, content: string) => `${action}: ${content}`,
+      confirmDelete: (content: string) =>
+        `¿Borrar «${content}»? No se puede deshacer. Lo que dijiste seguirá escrito en el chat.`,
+      gone: "Ese recuerdo ya se había borrado en otro sitio.",
+      form: {
+        content: "Recuerdo",
+        reason: "Motivo (opcional)",
+        hint: "Como mucho, 200 caracteres entre los dos.",
+        kind: "Grupo",
+        save: "Guardar",
+        saving: "Guardando…",
+        cancel: "Cancelar",
+      },
+      problems: {
+        blank: "El recuerdo está vacío. Escribe algo o bórralo.",
+        too_long: "Es demasiado largo: como mucho, 200 caracteres con el motivo.",
+        repeated: "Ya hay otro recuerdo igual.",
+        unavailable: "El cambio no se ha guardado. Inténtalo de nuevo.",
+        expired: "La sesión ha terminado. El último cambio no se ha guardado.",
+      },
+    },
     app: {
       title: "Aplicación",
       scope: "Solo en este navegador.",

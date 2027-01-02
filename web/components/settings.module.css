@@ -37,6 +37,30 @@
   font-size: 24px;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--soft);
+}
+
+.tabs button {
+  flex: 1;
+  padding: 0 8px;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+}
+
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: inherit;
+  font-weight: 600;
+}
+
+.tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
 .group {
   display: flex;
   flex-direction: column;
@@ -71,7 +95,8 @@
   font-weight: 600;
 }
 
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-height: 44px;
   padding: 8px 12px;
@@ -81,6 +106,11 @@
   color: inherit;
   font: inherit;
   font-weight: 400;
+}
+
+.field textarea {
+  display: block;
+  resize: vertical;
 }
 
 .notifications {

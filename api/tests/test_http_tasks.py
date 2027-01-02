@@ -10,12 +10,14 @@ from fastapi.testclient import TestClient
 
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_subscriptions import MemorySubscriptions
 from adapters.outbound.memory_tasks import MemoryTasks
 from application.access import Access
 from application.chat import Chat
+from application.memories import Memories
 from application.model import (
     ConversationItem,
     Instructions,
@@ -95,8 +97,12 @@ class UnusedNotifier:
 def create_client(repository: MemoryTasks) -> TestClient:
     tasks = Tasks(repository, lambda: NOW)
     preferences = Preferences(MemorySettings())
+    memories = Memories(MemoryMemories(), lambda: NOW)
     tools = AssistantTools(
-        tasks, preferences, ReviewReasons(MemoryReviews(), lambda: NOW)
+        tasks,
+        preferences,
+        ReviewReasons(MemoryReviews(), lambda: NOW),
+        memories,
     )
     chat = Chat(UnusedModel(), tools, preferences, MemoryHistory(), lambda: NOW)
     app = create_app(
@@ -105,6 +111,7 @@ def create_client(repository: MemoryTasks) -> TestClient:
         access=Access(AnySession(), USER),
         tasks=tasks,
         preferences=preferences,
+        memories=memories,
         notifications=Notifications(
             MemorySubscriptions(), UnusedNotifier(), MemoryHistory(), lambda: NOW
         ),

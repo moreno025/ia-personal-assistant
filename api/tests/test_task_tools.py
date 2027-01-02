@@ -6,9 +6,11 @@ from typing import Any
 
 import pytest
 
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
+from application.memories import Memories
 from application.model import ToolCall, ToolResult
 from application.reviews import ReviewReasons
 from application.settings import Preferences
@@ -46,6 +48,7 @@ def create_tools(tasks: Tasks) -> AssistantTools:
         tasks,
         Preferences(MemorySettings()),
         ReviewReasons(MemoryReviews(), lambda: NOW),
+        Memories(MemoryMemories(), lambda: NOW),
     )
 
 
@@ -196,6 +199,9 @@ def test_every_tool_is_described(tools: AssistantTools) -> None:
         "save_plan",
         "change_settings",
         "save_review_reasons",
+        "view_memories",
+        "save_memory",
+        "delete_memory",
     ]
     for tool in tools.definitions:
         assert tool.description

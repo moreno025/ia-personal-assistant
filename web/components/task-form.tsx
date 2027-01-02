@@ -85,7 +85,7 @@ export function TaskForm({ task, day, today, onChange, onClose }: Props) {
 
   const deletion = task && asksToDelete && (
     <DeleteConfirmation
-      title={task.title}
+      question={texts.agenda.confirmDelete(task.title)}
       saving={saving}
       onConfirm={() => void send({ method: "DELETE", id: task.id })}
       onKeep={() => setAsksToDelete(false)}

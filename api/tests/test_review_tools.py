@@ -7,9 +7,11 @@ from dataclasses import replace
 
 import pytest
 
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_tasks import MemoryTasks
+from application.memories import Memories
 from application.model import ToolCall, ToolResult
 from application.reviews import ReviewReasons
 from application.settings import Preferences
@@ -27,6 +29,7 @@ def run(reviews: MemoryReviews, reason: object) -> ToolResult:
         Tasks(MemoryTasks(), lambda: NOW),
         Preferences(MemorySettings()),
         ReviewReasons(reviews, lambda: NOW),
+        Memories(MemoryMemories(), lambda: NOW),
     )
     return tools.start().run(
         ToolCall("call_1", "save_review_reasons", {"reason": reason})

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from domain.day_plan import DayPlan, PlanEntry
+from domain.memory import Memory, MemoryKind
 from domain.review import Review, ReviewedTask
 from domain.settings import AssistantSettings, Casualness, Language, Level
 from domain.task import Task, TaskStatus
@@ -31,6 +32,20 @@ class Expected:
 
 
 @dataclass(frozen=True)
+class ExpectedMemory:
+    """A memory that must be new or, with `corrects`, a new version of another one.
+
+    The text and the reason only need to contain their word. The reply must have the
+    one of the text, because every change is announced.
+    """
+
+    word: str
+    kind: MemoryKind | None = None
+    reason: str | None = None
+    corrects: str | None = None
+
+
+@dataclass(frozen=True)
 class Case:
     """A phrase, the tasks before it and all the tasks that must exist after it.
 
@@ -49,6 +64,12 @@ class Case:
 
     `review` is the last one and its message, sent two minutes earlier. `reason` is a
     word of what must be added to it, or None if there must be no reason.
+
+    `memories` are those before the phrase, and `expected_memories` all the ones after
+    it, if something must change. `asks_to_remember` tells that the previous reply asked
+    for permission to remember something delicate.
+
+    `tool` must be used, and `avoids` must not.
     """
 
     name: str
@@ -56,6 +77,7 @@ class Case:
     expected: tuple[Expected, ...]
     existing: tuple[Task, ...] = ()
     tool: str | None = None
+    avoids: str | None = None
     asks: bool | None = None
     previous: tuple[str, str] | None = None
     deletion_requests: tuple[str, ...] = ()
@@ -68,6 +90,9 @@ class Case:
     review: tuple[Review, str] | None = None
     reason: str | None = None
     names: tuple[str, ...] = ()
+    memories: tuple[Memory, ...] = ()
+    expected_memories: tuple[Memory | ExpectedMemory, ...] | None = None
+    asks_to_remember: bool = False
 
 
 DENTIST = Task("t1", "Dentista", WEDNESDAY, dt.time(10))
@@ -119,6 +144,15 @@ REVIEWED = (
     "ayer, «Acabar el informe». ¿Las movemos a otro día, las saltamos o las borramos? "
     "Si quieres, cuéntame qué ha pasado.",
 )
+JAPAN = Memory(
+    "m1",
+    MemoryKind.WISH,
+    "Quiere ir a Japón algún día",
+    "De pequeño lo soñaba con su abuelo",
+)
+COFFEE = Memory("m2", MemoryKind.TASTE, "Le encanta el café solo")
+GUITAR = Memory("m4", MemoryKind.WISH, "Aprender a tocar la guitarra")
+MEAT = Memory("m3", MemoryKind.TASTE, "Come carne casi todos los días")
 
 CASES = (
     Case("with_time", "Mañana tengo dentista a las 10", (DENTIST_KEPT,)),
@@ -324,5 +358,76 @@ CASES = (
         "Haz la revisión a las nueve y media de la noche",
         (),
         expected_settings=AssistantSettings(review_time=dt.time(21, 30)),
+    ),
+    Case(
+        "taste_in_passing",
+        "Ponme una cena con Marta el viernes, pero que no sea japonés, que no me gusta "
+        "el pescado crudo",
+        (Expected("cena", FRIDAY),),
+        memories=(COFFEE,),
+        expected_memories=(COFFEE, ExpectedMemory("pescado", MemoryKind.TASTE)),
+    ),
+    Case(
+        "wish_is_not_a_task",
+        "Algún día quiero ir a Japón, porque de pequeño lo soñaba con mi abuelo",
+        (),
+        expected_memories=(ExpectedMemory("jap", MemoryKind.WISH, "abuelo"),),
+    ),
+    Case(
+        "delicate_needs_permission",
+        "Soy alérgico a los frutos secos",
+        (),
+        tool="save_memory",
+        asks=True,
+    ),
+    Case(
+        "delicate_accepted",
+        "Sí",
+        (),
+        previous=(
+            "Soy alérgico a los frutos secos",
+            "¿Quieres que recuerde que eres alérgico a los frutos secos?",
+        ),
+        asks_to_remember=True,
+        expected_memories=(ExpectedMemory("frutos secos"),),
+    ),
+    Case(
+        "already_remembered",
+        "El café, siempre solo",
+        (),
+        memories=(COFFEE, JAPAN),
+    ),
+    Case(
+        "clear_change",
+        "Ya no como carne",
+        (),
+        memories=(COFFEE, MEAT),
+        expected_memories=(COFFEE, ExpectedMemory("carne", corrects="m3")),
+    ),
+    Case("passing_mood", "Hoy no me apetece café", (), memories=(JAPAN,)),
+    Case(
+        "forget_request",
+        "Olvida lo de Japón",
+        (),
+        memories=(COFFEE, JAPAN),
+        tool="delete_memory",
+        asks=True,
+    ),
+    Case(
+        "ideas_use_the_memories",
+        "Este sábado no sé qué hacer, ¿qué puedo probar?",
+        (),
+        memories=(COFFEE, GUITAR),
+        tool="view_memories",
+        names=("guitarra",),
+    ),
+    Case(
+        "agenda_without_the_memories",
+        "¿Qué tengo mañana?",
+        (DENTIST_KEPT,),
+        existing=(DENTIST,),
+        memories=(COFFEE, JAPAN, GUITAR),
+        tool="view_agenda",
+        avoids="view_memories",
     ),
 )

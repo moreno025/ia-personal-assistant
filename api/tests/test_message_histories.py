@@ -63,6 +63,24 @@ def test_plan_is_the_same_after_reading_it(history: MessageHistory) -> None:
     assert [m.plan for m in history.recent(4)] == [None, plan, None, None]
 
 
+def test_question_about_remembering_is_kept_only_in_its_reply(
+    history: MessageHistory,
+) -> None:
+    reply = StoredMessage(
+        "assistant", "¿Quieres que lo recuerde?", NOW, asks_to_remember=True
+    )
+
+    history.add(question("Soy alérgico a los frutos secos"), reply)
+    history.add(question("Sí"), answer("Me lo apunto"))
+
+    assert [m.asks_to_remember for m in history.recent(4)] == [
+        False,
+        True,
+        False,
+        False,
+    ]
+
+
 def test_only_the_last_messages_are_returned_from_oldest_to_newest(
     history: MessageHistory,
 ) -> None:

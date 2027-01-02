@@ -4,16 +4,20 @@ import styles from "./day.module.css";
 import { useTexts } from "./texts";
 
 type Props = {
-  title: string;
+  question: string;
   saving: boolean;
   onConfirm: () => void;
   onKeep: () => void;
 };
 
-export function DeleteConfirmation({ title, saving, onConfirm, onKeep }: Props) {
+export function DeleteConfirmation({
+  question,
+  saving,
+  onConfirm,
+  onKeep,
+}: Props) {
   const texts = useTexts();
   const keep = useRef<HTMLButtonElement>(null);
-  const question = texts.agenda.confirmDelete(title);
 
   // The button that was pressed has disappeared.
   useEffect(() => keep.current?.focus({ preventScroll: true }), []);

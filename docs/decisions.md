@@ -74,3 +74,14 @@ Project-wide decisions, newest last. Decisions of a single change live in its `d
 | 2027-01-01 | A migration that deletes data needs a comment with its reason | It is seen in the pull request, and it cannot be an oversight |
 | 2027-01-01 | The words that must not be published are in `.private-words`, which Git ignores, and without it no commit is possible | Storing the list would publish it, and a check must not be missing in silence |
 | 2027-01-01 | The common instructions are in `AGENTS.md`, and `CLAUDE.md` imports it | Other agents read it, and there is only one copy |
+| 2027-01-01 | Before stage 2 come the memory of the user (1.11, RF13) and the phrase of the day (1.12, RF14). Then, 2.1 | The goals of stage 2 need to know the user and why things matter to them |
+| 2027-01-01 | Searching everything (RF12) waits until stage 2 is finished, and the memory of 1.11 uses neither RAG nor a vector database | What is remembered fits in the context of the model, with a limit that controls the cost |
+| 2027-01-01 | The new themes and the more detailed illustration (RF19) still have no phase | The current look is accepted as a first version |
+| 2027-01-01 | The assistant saves memories without asking, but always says so. Health, money and data about other people need the permission of the user first | Asking each time would be tiring, and saving in silence would take the control away from the user |
+| 2027-01-01 | What the user wants to do some day, without a date, is a memory and not a task | A wish would fill the week with things that are not for this week |
+| 2027-01-01 | There can be 50 memories of 200 characters, with the reason included. When they are full, nothing is forgotten on its own | The limit controls the cost of reading them, and only the user decides what is lost |
+| 2027-01-01 | A new detail or a clear change corrects the memory, without keeping the previous text | Two memories that contradict each other would confuse the model |
+| 2027-01-01 | Deleting a memory removes its row, but the messages of the chat do not change, and the app says so | The same fact can be in many messages, and promising to erase it everywhere would not be true |
+| 2027-01-01 | The assistant does not write on its own initiative about what it remembers | It is used only when it helps with what the user is talking about |
+| 2027-01-01 | There can be up to 40 evals instead of 30 | The memories need their own cases |
+| 2027-01-02 | The memories are read only when needed: for ideas or advice, if the user asks for them, and before changing one. The other messages only have their number | Sending a full list with each message could take the cost from 8 to 22 USD per month |

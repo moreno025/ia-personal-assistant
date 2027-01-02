@@ -84,7 +84,7 @@ export function fakeTasks(...initial: Task[]) {
   return server;
 }
 
-/** jsdom has no modal dialogs. This keeps only what the form needs. */
+/** jsdom has no modal dialogs. This keeps only what the forms and panels need. */
 export function fakeDialogs() {
   let before: Element | null = null;
   Object.assign(HTMLDialogElement.prototype, {
@@ -92,6 +92,9 @@ export function fakeDialogs() {
       before = document.activeElement;
       this.open = true;
       this.querySelector<HTMLElement>("input, button")?.focus();
+      this.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) this.close();
+      });
     },
     close(this: HTMLDialogElement) {
       this.open = false;

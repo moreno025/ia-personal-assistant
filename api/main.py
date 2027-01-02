@@ -7,6 +7,7 @@ from adapters.inbound.http import create_app
 from adapters.outbound.anthropic_model import AnthropicModel
 from adapters.outbound.supabase_client import create_supabase_client
 from adapters.outbound.supabase_history import SupabaseHistory
+from adapters.outbound.supabase_memories import SupabaseMemories
 from adapters.outbound.supabase_reviews import SupabaseReviews
 from adapters.outbound.supabase_sessions import SupabaseSessions
 from adapters.outbound.supabase_settings import SupabaseSettings
@@ -15,6 +16,7 @@ from adapters.outbound.supabase_tasks import SupabaseTasks
 from adapters.outbound.web_push import WebPush
 from application.access import Access
 from application.chat import Chat
+from application.memories import Memories
 from application.nightly_review import NightlyReview
 from application.notifications import Notifications
 from application.reviews import ReviewReasons
@@ -28,19 +30,21 @@ logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-def hide_task_id(record: logging.LogRecord) -> bool:
-    """Remove the identifier of a task from the address that uvicorn logs."""
+def hide_ids(record: logging.LogRecord) -> bool:
+    """Remove the identifiers from the addresses that uvicorn logs."""
     if isinstance(record.args, tuple):
-        record.args = tuple(
-            "/tasks/{id}"
-            if isinstance(value, str) and value.startswith("/tasks/")
-            else value
-            for value in record.args
-        )
+        record.args = tuple(_without_id(value) for value in record.args)
     return True
 
 
-logging.getLogger("uvicorn.access").addFilter(hide_task_id)
+def _without_id(value: object) -> object:
+    for path in ("/tasks/", "/memories/"):
+        if isinstance(value, str) and value.startswith(path):
+            return f"{path}{{id}}"
+    return value
+
+
+logging.getLogger("uvicorn.access").addFilter(hide_ids)
 
 settings = Settings()
 
@@ -62,7 +66,8 @@ tasks = Tasks(SupabaseTasks(supabase, settings.user_id), now)
 preferences = Preferences(SupabaseSettings(supabase, settings.user_id))
 history = SupabaseHistory(supabase, settings.user_id)
 reviews = SupabaseReviews(supabase, settings.user_id)
-tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, now))
+memories = Memories(SupabaseMemories(supabase, settings.user_id), now)
+tools = AssistantTools(tasks, preferences, ReviewReasons(reviews, now), memories)
 web_push = WebPush(
     private_key=settings.vapid_private_key.get_secret_value(),
     contact=settings.vapid_contact,
@@ -79,6 +84,7 @@ app = create_app(
     access=Access(SupabaseSessions(settings.supabase_url), settings.user_id),
     tasks=tasks,
     preferences=preferences,
+    memories=memories,
     notifications=notifications,
     push_public_key=web_push.public_key,
 )

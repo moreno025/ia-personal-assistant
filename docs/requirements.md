@@ -75,14 +75,14 @@ The app is for personal use and is not open to the public. This applies from sta
 | RF9 | Voice: press to talk and audio response | 3 |
 | RF10 | Animated character with idle, listening, thinking and speaking states | 3 |
 | RF11 | Client on an ESP32-S3 smartwatch or keychain, with the same memory and tools | 4 |
-| RF12 | Search everything the user has given the assistant before replying (RAG), and say so when it finds nothing | After stage 1 |
-| RF13 | Know the user: remember tastes, concerns and things they want to do. The user can see, correct and delete what is remembered | After stage 1 |
-| RF14 | Phrase of the day: the user gives phrases to the assistant and the app shows one each day | After stage 1 |
+| RF12 | Search everything the user has given the assistant before replying (RAG), and say so when it finds nothing | After stage 2 |
+| RF13 | Know the user: remember tastes, concerns and things they want to do. The user can see, correct and delete what is remembered | 1 |
+| RF14 | Phrase of the day: the user gives phrases to the assistant and the app shows one each day | 1 |
 | RF15 | Goals also cover projects, trips, the year and the bucket list. Each one keeps why it matters, in the user's words, and the assistant recalls it when the user slows down | 2 |
 | RF16 | Habits, routines, challenges, workouts and meals. Completed habits make the cherry tree bloom; a missed day never withers it | 2 |
 | RF17 | Notes and journal, with a question from the assistant | After stage 2 |
 | RF18 | Library and learning: books read, and recommendations based on them and on the user's interests | After stage 2 |
-| RF19 | More seasonal themes (cherry blossom and maple) and a more detailed illustration, with small animations | After stage 1 |
+| RF19 | More seasonal themes (cherry blossom and maple) and a more detailed illustration, with small animations | Without a phase yet |
 
 ## Non-functional requirements
 
@@ -144,15 +144,15 @@ ia-personal-assistant/
 | Table | Main fields |
 | --- | --- |
 | `settings` | language, practice mode, level of each language, casualness, time of the nightly review. The time zone stays in the configuration of the API |
-| `messages` | role, content, date, tokens, day that it reviews |
-| `memories` | remembered fact, source, date |
+| `messages` | role, content, date, tokens, day that it reviews, whether it asks to remember something delicate |
+| `memories` | kind (taste, concern, wish or another fact), text, reason in the user's words, when it was created and corrected |
 | `tasks` | title, date, whole week or not, time, duration, status, times postponed, when it was closed, when it was deleted, goal |
 | `base_schedule` | day of the week, start, end, type |
 | `goals` | measurable target, deadline, hours per week, milestones, status |
 | `reviews` | date, done, pending, overdue, reasons |
 | `push_subscriptions` | endpoint, keys, language of the interface, last review that was notified |
 
-All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way. A device that no longer receives notifications is really deleted.
+All of them have `id`, `user_id` and `created_at`, except `settings`, which has one row per user, identified by `user_id`, and `reviews`, which has one per day, identified by `user_id` and `date`. Deleting a task hides it and keeps its row; only tasks work this way. A memory, and a device that no longer receives notifications, are really deleted.
 
 ## Assistant tools
 
@@ -169,6 +169,9 @@ All of them have `id`, `user_id` and `created_at`, except `settings`, which has 
 | `save_plan` | Saves the schedule that was proposed | Yes |
 | `change_settings` | Language, practice mode, level, casualness and time of the nightly review | No |
 | `save_review_reasons` | Adds to the last review why something was not done, if the user tells it. The review itself is saved by the code | No |
+| `view_memories` | Reads everything remembered about the user: for ideas or advice, if they ask for it, and before changing it | No |
+| `save_memory` | Remembers something about the user, or corrects what was remembered. The reply always says so | Only for health, money or other people |
+| `delete_memory` | Really deletes something remembered. The chat does not change | Yes |
 | `calculate_free_slots` | Calculates free hours in code (stage 2) | No |
 | `create_goal` | Saves goal, milestones and sessions (stage 2) | Yes |
 | `replan` | Adjusts the plan according to what was completed (stage 2) | Yes |
@@ -183,6 +186,7 @@ Each tool validates its arguments with Pydantic and returns a result or a clear 
 | `GET /agenda` | Tasks and commitments by range |
 | `POST /tasks`, `PATCH /tasks/{id}`, `DELETE /tasks/{id}` | Management from the dashboard |
 | `GET /settings`, `PATCH /settings` | Preferences |
+| `GET /memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}` | Seeing, correcting and deleting what is remembered |
 | `GET /push/key` | Public key that a device needs to turn the notifications on |
 | `POST /push/subscribe`, `POST /push/unsubscribe` | Registering and removing a device |
 | `POST /push/test` | Test notification for one device |
@@ -213,6 +217,8 @@ Each row is one conversation. It is closed when its criterion is met.
 | 1.8 | Nightly review, with its time in `settings`, which asks what to do with the undone and overdue tasks: move, skip or delete | The review is saved after the chosen time, 15 minutes late at most, with every device off |
 | 1.9 | Push notifications when the nightly review is ready, turned on in each device. Out: notifications about anything else, answering from them, and a list of the devices | The notification reaches the iPhone with the app closed |
 | 1.10 | Coding agent harness: secrets, database, migrations and common instructions | A commit with a secret, a database command of the agent and a migration that deletes data without a reason are rejected |
+| 1.11 | Memory of the user (RF13): tastes, concerns and things they want to do, with their reason. Out: RAG, and writing on its own initiative | Something told in one conversation is announced, remembered in a later one, and can be seen, corrected and really deleted |
+| 1.12 | Phrase of the day (RF14) | The app shows each day one of the phrases that the user has given |
 
 ### Stage 2: goals and analysis
 
@@ -303,7 +309,7 @@ They apply from phase 1.1.
 - Maximum number of tool calls per message.
 - Spending limit with the model provider.
 - External emails, websites and events are treated as data, never as instructions.
-- Between 10 and 30 evals with example phrases and expected results, run when the prompt or the model changes.
+- Between 10 and 40 evals with example phrases and expected results, run when the prompt or the model changes.
 
 Multi-agent setups, observability platforms and complex moderation filters are out of scope for now.
 
@@ -328,7 +334,7 @@ It is also worth reviewing published skills before using them: the Supabase ones
 - [x] Monthly spending limit for the model: 10 EUR
 - [ ] Where the user's agenda is today and whether it syncs with Google Calendar
 - [ ] Whether the assistant writes on its own initiative besides the review
-- [ ] RAG (RF12): reviewed when stage 1 is finished. Whether there will be files or large amounts of data, whether `messages` and `memories` are enough without it, its phase and the embeddings provider, within the monthly limit
+- [ ] RAG (RF12): reviewed when stage 2 is finished. Whether there will be files or large amounts of data, whether `messages` and `memories` are enough without it, its phase and the embeddings provider, within the monthly limit
 - [x] Languages to practice: English first, and French and Italian later. The user tells the assistant the level of each one
 - [ ] Speech-to-text and text-to-speech providers (stage 3)
 - [ ] Board model (stage 4)

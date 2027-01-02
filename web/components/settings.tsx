@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { LANGUAGES, rememberLanguage } from "@/lib/language";
 import { applyTheme, type Theme, THEMES } from "@/lib/theme";
 
 import { AssistantSettings } from "./assistant-settings";
 import { Choice } from "./choice";
+import { Memories } from "./memories";
 import { Notifications } from "./notifications";
 import styles from "./settings.module.css";
 import { SignOut } from "./sign-out";
@@ -15,6 +16,10 @@ import { useTexts } from "./texts";
 
 /** Each language is written in itself, so that anybody can find their own. */
 const LANGUAGE_NAMES = { es: "Español", en: "English" };
+
+const TABS = ["preferences", "memories"] as const;
+
+type Tab = (typeof TABS)[number];
 
 /** The button that opens the panel, and the panel. */
 export function Settings({ theme: initial }: { theme: Theme }) {
@@ -64,8 +69,8 @@ type PanelProps = {
 
 function Panel({ theme, onTheme, onClose }: PanelProps) {
   const texts = useTexts();
-  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [tab, setTab] = useState<Tab>("preferences");
 
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
@@ -85,6 +90,66 @@ function Panel({ theme, onTheme, onClose }: PanelProps) {
           {texts.settings.close}
         </button>
       </div>
+      <Tabs current={tab} onChoose={setTab} />
+      {/* Only the chosen one, so that each one loads when it is shown. */}
+      <div role="tabpanel" id="settings-panel" aria-labelledby={`tab-${tab}`}>
+        {tab === "preferences" ? (
+          <Preferences theme={theme} onTheme={onTheme} />
+        ) : (
+          <Memories />
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+type TabsProps = { current: Tab; onChoose: (tab: Tab) => void };
+
+function Tabs({ current, onChoose }: TabsProps) {
+  const texts = useTexts().settings;
+  const list = useRef<HTMLDivElement>(null);
+
+  function press(event: KeyboardEvent) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    // There are two: in both directions comes the other one.
+    const other = TABS.find((tab) => tab !== current)!;
+    onChoose(other);
+    list.current?.querySelector<HTMLElement>(`#tab-${other}`)?.focus();
+  }
+
+  return (
+    <div
+      ref={list}
+      role="tablist"
+      aria-label={texts.title}
+      className={styles.tabs}
+      onKeyDown={press}
+    >
+      {TABS.map((tab) => (
+        <button
+          key={tab}
+          id={`tab-${tab}`}
+          type="button"
+          role="tab"
+          aria-selected={tab === current}
+          aria-controls="settings-panel"
+          tabIndex={tab === current ? 0 : -1}
+          onClick={() => onChoose(tab)}
+        >
+          {texts.tabs[tab]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Preferences({ theme, onTheme }: Omit<PanelProps, "onClose">) {
+  const texts = useTexts();
+  const router = useRouter();
+
+  return (
+    <>
       <section className={styles.group} aria-labelledby="app-settings">
         <h3 id="app-settings">{texts.settings.app.title}</h3>
         <p className={styles.scope}>{texts.settings.app.scope}</p>
@@ -114,6 +179,6 @@ function Panel({ theme, onTheme, onClose }: PanelProps) {
       </section>
       <AssistantSettings />
       <SignOut />
-    </dialog>
+    </>
   );
 }

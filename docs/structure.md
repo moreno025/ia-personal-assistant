@@ -32,6 +32,7 @@ One line per important folder and file. Updated when closing each phase.
 | `api/domain/settings.py` | What the settings of the assistant are, how they change and when there are corrections |
 | `api/domain/review.py` | When the review of a day is due, what it contains and its reasons |
 | `api/domain/device.py` | What a device with notifications is, and the push services that are accepted |
+| `api/domain/memory.py` | What a memory of the user is, its length and how many there can be |
 | `api/application/` | Use cases and ports |
 | `api/application/model.py` | Port of the model and the types it shares with the chat and the tools |
 | `api/application/chat.py` | Chat use case: instructions of the assistant, loop of tools and limits |
@@ -46,16 +47,20 @@ One line per important folder and file. Updated when closing each phase.
 | `api/application/day_plan.py` | Use cases that propose the plan of a day and save it |
 | `api/application/settings.py` | Use case that reads and changes the settings, and the port that stores them |
 | `api/application/settings_text.py` | Describes the settings to the model: language, tone and corrections |
+| `api/application/memories.py` | Use case that reads, adds, corrects and deletes the memories, and the port that stores them |
+| `api/application/memory_text.py` | Describes the memories to the model, with a short number for each one, and counts them |
 | `api/application/tools.py` | List of all the tools and the session that runs them |
 | `api/application/tool_base.py` | What the tools of the model share |
 | `api/application/task_tools.py` | Tools of the tasks |
 | `api/application/plan_tools.py` | Tools that propose the plan of a day and save it |
 | `api/application/settings_tools.py` | Tool that changes the settings |
 | `api/application/review_tools.py` | Tool that saves why something was not done |
+| `api/application/memory_tools.py` | Tools that read, save, correct and delete the memories, with the permission for delicate data |
 | `api/adapters/inbound/` | Whoever calls the application: FastAPI |
 | `api/adapters/inbound/http.py` | Creates the FastAPI application, with the endpoints of the chat |
 | `api/adapters/inbound/http_tasks.py` | Endpoints that read and change the tasks |
 | `api/adapters/inbound/http_settings.py` | Endpoints that read and change the settings |
+| `api/adapters/inbound/http_memories.py` | Endpoints that read, correct and delete the memories |
 | `api/adapters/inbound/http_push.py` | Endpoints that register, remove and test a device |
 | `api/adapters/outbound/` | What the application calls: Supabase, model, push, voice |
 | `api/adapters/outbound/anthropic_model.py` | Calls the models of Anthropic; the only file that knows its SDK |
@@ -65,6 +70,7 @@ One line per important folder and file. Updated when closing each phase.
 | `api/adapters/outbound/memory_settings.py` | Keeps the settings in memory, for the tests and evals |
 | `api/adapters/outbound/memory_reviews.py` | Keeps the reviews in memory, for the tests and evals |
 | `api/adapters/outbound/memory_subscriptions.py` | Keeps the devices in memory, for the tests |
+| `api/adapters/outbound/memory_memories.py` | Keeps the memories of the user in the memory of the process, for the tests and evals |
 | `api/adapters/outbound/supabase_client.py` | Connection with Supabase and its errors, shared by its adapters |
 | `api/adapters/outbound/supabase_sessions.py` | Checks the tokens of Supabase with its public keys |
 | `api/adapters/outbound/supabase_tasks.py` | Stores the tasks in Supabase, always filtered by the user |
@@ -72,6 +78,7 @@ One line per important folder and file. Updated when closing each phase.
 | `api/adapters/outbound/supabase_settings.py` | Stores the settings in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_reviews.py` | Stores the reviews in Supabase, always filtered by the user |
 | `api/adapters/outbound/supabase_subscriptions.py` | Stores the devices in Supabase, always filtered by the user |
+| `api/adapters/outbound/supabase_memories.py` | Stores the memories in Supabase, always filtered by the user |
 | `api/evals/cases.py` | Example phrases and the expected result of each one |
 | `api/evals/run.py` | Runs the evals with the real model, which costs money |
 | `api/tests/conftest.py` | Invented users and sessions for the tests that use the local database |
@@ -88,17 +95,19 @@ One line per important folder and file. Updated when closing each phase.
 | `web/app/api/agenda/route.ts` | Returns the tasks of a day and the overdue ones |
 | `web/app/api/tasks/` | Creates, changes and deletes tasks |
 | `web/app/api/settings/route.ts` | Returns and changes the settings of the assistant |
+| `web/app/api/memories/` | Returns, corrects and deletes what the assistant remembers |
 | `web/app/api/push/` | Gives the public key, and registers, removes and tests this device |
 | `web/app/api/version/route.ts` | Returns the identifier of the published version, without a session |
 | `web/app/manifest.webmanifest/route.ts` | Name, colors and icons of the installed app |
 | `web/public/icons/` | Icon of the app: `icon.svg` is the drawing and the others are its copies |
 | `web/public/sw.js` | Service worker: shows the notifications with the app closed, and opens it when one is pressed |
-| `web/components/` | Parts of the screens: landscape, day with its tasks and form, conversation, card of a plan, settings panel, notice of a new version |
+| `web/components/` | Parts of the screens: landscape, day with its tasks and form, conversation, card of a plan, settings panel with the memories, notice of a new version |
 | `web/components/texts.tsx` | Gives the components the texts in the language of the interface |
 | `web/lib/server/` | Configuration, session and calls to the API; never reaches the browser |
 | `web/lib/chat/` | Reading of the stream, state of the conversation and retries, without React |
 | `web/lib/agenda/` | State of the day, dates, form and requests of the tasks, without React |
 | `web/lib/settings/` | State and requests of the settings of the assistant, without React |
+| `web/lib/memories/` | State and requests of the memories, without React |
 | `web/lib/push/` | Turns the notifications on and off in this browser, without React |
 | `web/lib/texts/` | Every text of the interface, in Spanish (`es.ts`) and English (`en.ts`) |
 | `web/lib/language.ts` | The languages of the interface and the cookie that remembers the choice |

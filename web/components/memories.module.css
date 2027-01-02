@@ -1,0 +1,41 @@
+.kind {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  padding: 10px 0 4px;
+  border-bottom: 1px solid var(--soft);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: -10px;
+}
+
+.actions button {
+  padding: 0 10px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 10px;
+}

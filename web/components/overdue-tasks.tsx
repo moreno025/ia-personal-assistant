@@ -79,7 +79,7 @@ function OverdueTask({ task, today, saving, onOpen, onChange }: ItemProps) {
       />
       {asksToDelete ? (
         <DeleteConfirmation
-          title={title}
+          question={texts.agenda.confirmDelete(title)}
           saving={saving}
           onConfirm={() => onChange({ method: "DELETE", id })}
           onKeep={() => {

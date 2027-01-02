@@ -18,6 +18,7 @@ from starlette.types import ASGIApp, Message
 
 from adapters.inbound.http import create_app
 from adapters.outbound.memory_history import MemoryHistory
+from adapters.outbound.memory_memories import MemoryMemories
 from adapters.outbound.memory_reviews import MemoryReviews
 from adapters.outbound.memory_settings import MemorySettings
 from adapters.outbound.memory_subscriptions import MemorySubscriptions
@@ -29,6 +30,7 @@ from application.access import (
 )
 from application.chat import Chat
 from application.history import StoredMessage
+from application.memories import Memories
 from application.model import (
     ConversationItem,
     Instructions,
@@ -146,9 +148,15 @@ def create_client(
 ) -> TestClient:
     tasks = Tasks(repository or MemoryTasks(), lambda: NOW)
     preferences = Preferences(MemorySettings())
+    memories = Memories(MemoryMemories(), lambda: NOW)
     chat = Chat(
         model or FakeModel(),
-        AssistantTools(tasks, preferences, ReviewReasons(MemoryReviews(), lambda: NOW)),
+        AssistantTools(
+            tasks,
+            preferences,
+            ReviewReasons(MemoryReviews(), lambda: NOW),
+            memories,
+        ),
         preferences,
         history or MemoryHistory(),
         lambda: NOW,
@@ -161,6 +169,7 @@ def create_client(
             access=access,
             tasks=tasks,
             preferences=preferences,
+            memories=memories,
             notifications=Notifications(
                 MemorySubscriptions(), UnusedNotifier(), MemoryHistory(), lambda: NOW
             ),
@@ -184,6 +193,9 @@ def open_endpoints(app: FastAPI) -> set[str]:
         ("GET", "/agenda"),
         ("POST", "/tasks"),
         ("PATCH", "/tasks/{task_id}"),
+        ("GET", "/memories"),
+        ("PATCH", "/memories/{memory_id}"),
+        ("DELETE", "/memories/{memory_id}"),
         ("DELETE", "/tasks/{task_id}"),
         ("GET", "/settings"),
         ("PATCH", "/settings"),

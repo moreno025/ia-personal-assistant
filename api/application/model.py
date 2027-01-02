@@ -92,7 +92,7 @@ class ReplyError(Exception):
 
 
 class DataUnavailableError(ReplyError):
-    """The tasks or the conversation could not be read or saved."""
+    """The tasks, the memories or the conversation could not be read or saved."""
 
 
 class ModelUnavailableError(ReplyError):
