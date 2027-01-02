@@ -91,7 +91,7 @@ The panel SHALL show whether the notifications are on in this device, with a con
 - **THEN** they are shown as off and the panel says that they could not be turned on
 
 ### Requirement: Tabs of the panel
-The panel SHALL have two tabs: the settings, shown first each time that it opens, and what the assistant remembers of the user. They SHALL work with the keyboard and tell assistive technology which one is selected.
+The panel SHALL have three tabs: the settings, shown first each time that it opens, what the assistant remembers of the user, and the phrases. They SHALL work with the keyboard and tell assistive technology which one is selected.
 
 #### Scenario: Changing the tab
 - **WHEN** the user opens the panel and chooses the tab of the memories
@@ -99,4 +99,4 @@ The panel SHALL have two tabs: the settings, shown first each time that it opens
 
 #### Scenario: Keyboard
 - **WHEN** the focus is on the selected tab and the user presses an arrow key
-- **THEN** the other tab is selected and has the focus
+- **THEN** the next tab in that direction is selected and has the focus, and after the last one comes the first
