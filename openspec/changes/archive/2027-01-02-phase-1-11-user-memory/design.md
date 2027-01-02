@@ -3,7 +3,7 @@
 ## Context
 
 - `Chat.reply` (`api/application/chat.py`) sends `Instructions(fixed, current)` and the last 20 messages. The adapter puts a cache mark after the fixed block and another one on the conversation. The current block changes every minute, because it has the time.
-- A message makes about 2.5 requests to the model on average, and 30 messages per day cost about 8 USD per month. The limit is 10 EUR.
+- A message makes about 2.5 requests to the model on average, and 30 messages per day were estimated at about 8 USD per month. That figure is from 1.2, when the tools and the fixed instructions had 2246 tokens; decision 3 has the corrected one. The limit is 10 EUR.
 - `messages.deletion_requests` keeps the tasks that a reply asked to delete, so that only the next message can confirm them. `awaits_deletion` shows the two buttons in the web app.
 - `service_role` can only read and insert `messages`.
 - The settings panel is one `<dialog>` without tabs, and there are already 30 evals, the maximum.
@@ -63,19 +63,33 @@ Measured on January 2, 2027 with the real model, 50 invented memories of 200 cha
 | Message | Requests | Input tokens | Read from the cache | Written to it | Output tokens | USD |
 | --- | --- | --- | --- | --- | --- | --- |
 | First | 1 | 12421 | 6682 | 5735 | 352 | 0.019 |
-| Second | 1 | 12551 | 11375 | 1172 | 274 | 0.008 |
+| Second | 1 | 12551 | 11375 | 1172 | 274 | 0.007 |
 
-The second message read the memories from the cache, but the full list takes 4691 tokens, a third more than estimated. With the same 30 messages per day and 2.5 requests each, what that version added to the 8 USD per month was:
+The second message read the memories from the cache, but the full list takes 4691 tokens, a third more than estimated. With the same 30 messages per day and 2.5 requests each, what that version added per month was:
 
 | Part | Tokens | USD per month, always cached | USD per month, never cached between messages |
 | --- | --- | --- | --- |
-| 50 memories of 200 characters | 4691 | 2.1 | 11.8 |
-| 50 memories of 80 characters, in proportion | 1900 | 0.8 | 4.7 |
-| New tools and rules | 1100 | 0.5 | 2.8 |
+| 50 memories of 200 characters | 4691 | 1.1 | 11.2 |
+| 50 memories of 80 characters, in proportion | 1900 | 0.4 | 4.5 |
+| New tools and rules | 1100 | 0.2 | 2.6 |
 
 Both messages were answered with a question, in one request, so the 2.5 requests are still the previous measurement.
 
-Reading on demand, three times per day, a full list of long memories adds about 1.5 USD per month, and the tools and rules the same as before: from 10 to 12.3 USD in total, instead of 10.6 to 22.6.
+Reading on demand, three times per day, a full list of long memories adds about 1.4 USD per month, and the tools and rules the same as before.
+
+Corrected on January 2, 2027: the first costs of this document counted the cache reads at 0.20 USD per million tokens, and Sonnet 5.6 costs 0.10. The tables already have the right price. The total also started from the 8 USD of 1.2, but the tools and the fixed instructions have grown from 2246 to about 6900 tokens since then. Estimated again, with 30 messages per day in 8 moments of the day and 2.5 requests each:
+
+| Part | USD per month |
+| --- | --- |
+| Tools and fixed instructions | 5.5 |
+| Replies | 2.6 |
+| Date, new message and tool results | 1.9 |
+| Last 20 messages | 1.6 |
+| Total without reading memories | 11.6 |
+| Reading a full list on demand | 1.4 |
+| Total | 13.0 |
+
+Sending the full list with each message would be about 15.4 USD with the same use, so the decision does not change. With 30 messages per day the limit of 10 EUR would be exceeded, but the cost depends on the use: about 10 messages per day, in 3 moments, are some 4 USD. A cache of one hour was discarded for now: its writes cost 1.6 times more, so it needs about 40% fewer of them.
 
 What is lost: the assistant does not take the memories into account on its own, for example when the user asks to note a dinner in a restaurant that they would not like. The user accepts it. If the model does not think of reading them when it should, the evals show it.
 
@@ -136,8 +150,8 @@ Result on January 1, 2027, with the real model: the eight new cases passed 5 tim
 
 | Run | Requests | Input tokens | Read from the cache | Written to it | Output tokens | USD |
 | --- | --- | --- | --- | --- | --- | --- |
-| New cases, 5 times | 70 | 510702 | 415955 | 94527 | 7235 | 0.39 |
-| All the cases | 77 | 562143 | 535433 | 26480 | 7866 | 0.25 |
+| New cases, 5 times | 70 | 510702 | 415955 | 94527 | 7235 | 0.35 |
+| All the cases | 77 | 562143 | 535433 | 26480 | 7866 | 0.20 |
 
 The tools and the fixed instructions went from about 5600 to 6700 tokens. It is more than the hundreds that were estimated, but they are usually read from the cache.
 
@@ -145,8 +159,8 @@ On January 2, 2027 two more cases were added, 40 in total: ideas that must read 
 
 | Run | Requests | Input tokens | Read from the cache | Written to it | Output tokens | USD |
 | --- | --- | --- | --- | --- | --- | --- |
-| Cases of memories, 5 times | 119 | 897131 | 721327 | 175466 | 11998 | 0.70 |
-| All the cases | 88 | 663259 | 635059 | 27944 | 9056 | 0.29 |
+| Cases of memories, 5 times | 119 | 897131 | 721327 | 175466 | 11998 | 0.63 |
+| All the cases | 88 | 663259 | 635059 | 27944 | 9056 | 0.22 |
 
 The tools and the fixed instructions have now about 6900 tokens. Sometimes the model reads the memories when there are none, which costs one request and is harmless.
 
@@ -157,7 +171,7 @@ The tools and the fixed instructions have now about 6900 tokens. Sometimes the m
 - [Delicate data is not recognized as such] → The instruction has examples and two cases check it. It is not a guarantee; the announcement and the panel are the remedy.
 - [A deleted memory comes back from the last 20 messages] → An instruction, not a guarantee, until those messages are left behind. If it happens, it is announced.
 - [The reply does not announce it] → The result of the tool asks for it and the evals check it. The panel always shows the truth.
-- [The cost goes over 10 EUR with a full list] → The list is read only when needed, and the provider has its own limit, which would stop the assistant.
+- [The cost goes over 10 EUR with much use or a full list] → The list is read only when needed, the real cost is reviewed in February 2027, and the provider has its own limit, which would stop the assistant.
 - [A memory contains something that looks like an order] → The instructions say that it is data, and no tool skips its confirmation because of it.
 - [One more read before each reply] → It is a small list by its primary key. If it fails, the message ends as unavailable: replying without knowing the user would look like having forgotten them.
 
