@@ -46,7 +46,7 @@ The user runs every command that reads or changes a database, and allows each ru
 - [x] 6.2 Measure with the real model one message and a second one two minutes later, with 50 invented memories and after telling the user the cost; record in `design.md` the monthly estimate for the user to accept. Accepted on January 2, 2027 with the memories read only when needed (3.8)
 - [x] 6.3 The user tries with the local database: a taste, a trip with its reason, something delicate, a change, and deleting by talking and in the panel; verify that it is remembered after more than 20 messages and a restart
 - [x] 6.4 Update `README.md` and `docs/structure.md`; verify that every path exists
-- [ ] 6.5 The user applies the migration to the hosted database before merging and repeats a short test in the published app; verify that a memory is kept and then really deleted
+- [x] 6.5 The user applies the migration to the hosted database before merging and repeats a short test in the published app; verify that a memory is kept and then really deleted
 
 ## Workflow follow-up
 
