@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDialogs } from "@/lib/agenda/fake-tasks";
 import { fakeMemories, memory } from "@/lib/memories/fake-memories";
+import { fakePhrases, phrase } from "@/lib/phrases/fake-phrases";
 import { fakeSettings } from "@/lib/settings/fake-settings";
 import type { AssistantSettings } from "@/lib/settings/settings";
 import { textsFor } from "@/lib/texts";
@@ -220,15 +221,30 @@ test("the other tab replaces the settings, which are first when opening again", 
   await waitFor(() => expect(isPressed(assistant.tones.buddy)).toBe(true));
 });
 
+test("the tab of the phrases replaces the one of the memories", async () => {
+  fakeMemories(memory("Le encanta el café"));
+  fakePhrases(phrase("Una frase"));
+  await open();
+  await user.click(tab(texts.tabs.memories));
+  await screen.findByText("Le encanta el café");
+  await user.click(tab(texts.tabs.phrases));
+  expect(await screen.findByText("Una frase")).toBeDefined();
+  expect(screen.queryByText("Le encanta el café")).toBeNull();
+  expect(screen.getByRole("tabpanel", { name: texts.tabs.phrases })).toBeDefined();
+});
+
 test("the arrows change the tab, and only the selected one is in the tab order", async () => {
   fakeMemories();
+  fakePhrases();
   await open();
   await user.tab();
   expect(document.activeElement).toBe(tab(texts.tabs.preferences));
 
   for (const [key, name] of [
     ["ArrowRight", texts.tabs.memories],
+    ["ArrowRight", texts.tabs.phrases],
     ["ArrowRight", texts.tabs.preferences],
+    ["ArrowLeft", texts.tabs.phrases],
     ["ArrowLeft", texts.tabs.memories],
   ]) {
     await user.keyboard(`{${key}}`);
@@ -241,10 +257,11 @@ test("the arrows change the tab, and only the selected one is in the tab order",
   expect(document.activeElement).toBe(button(texts.close));
 });
 
-test.each([texts.tabs.preferences, texts.tabs.memories])(
+test.each(Object.values(texts.tabs))(
   "Escape closes the panel from the tab %s",
   async (name) => {
     fakeMemories();
+    fakePhrases();
     await open();
     await user.click(tab(name));
     await user.keyboard("{Escape}");

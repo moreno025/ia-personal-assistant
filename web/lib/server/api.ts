@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { isRejection } from "@/lib/agenda/agenda";
 import { isMemoryRejection } from "@/lib/memories/memories";
+import { isPhraseRejection } from "@/lib/phrases/phrases";
 
 import { readApiUrl } from "./config";
 import { readSession, RequestCookies, signOut } from "./session";
@@ -122,7 +123,9 @@ async function readRejection(response: Response): Promise<string | null> {
       detail?: { code?: unknown };
     };
     const code = detail?.code;
-    return isRejection(code) || isMemoryRejection(code) ? code : null;
+    const isKnown =
+      isRejection(code) || isMemoryRejection(code) || isPhraseRejection(code);
+    return isKnown ? code : null;
   } catch {
     return null;
   }

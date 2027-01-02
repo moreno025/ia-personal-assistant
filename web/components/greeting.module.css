@@ -1,9 +1,3 @@
-.greeting {
-  position: absolute;
-  top: calc(20px + var(--inset-top));
-  left: 20px;
-}
-
 .greeting h1 {
   min-height: 1.15em;
   font-size: 27px;
@@ -14,11 +8,6 @@
 }
 
 @media (min-width: 768px) {
-  .greeting {
-    top: calc(26px + var(--inset-top));
-    left: 30px;
-  }
-
   .greeting h1 {
     font-size: 38px;
   }

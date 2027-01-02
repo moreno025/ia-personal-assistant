@@ -10,6 +10,7 @@ import { AssistantSettings } from "./assistant-settings";
 import { Choice } from "./choice";
 import { Memories } from "./memories";
 import { Notifications } from "./notifications";
+import { Phrases } from "./phrases";
 import styles from "./settings.module.css";
 import { SignOut } from "./sign-out";
 import { useTexts } from "./texts";
@@ -17,12 +18,14 @@ import { useTexts } from "./texts";
 /** Each language is written in itself, so that anybody can find their own. */
 const LANGUAGE_NAMES = { es: "Español", en: "English" };
 
-const TABS = ["preferences", "memories"] as const;
+const TABS = ["preferences", "memories", "phrases"] as const;
 
 type Tab = (typeof TABS)[number];
 
+type Props = { theme: Theme; onClose?: () => void };
+
 /** The button that opens the panel, and the panel. */
-export function Settings({ theme: initial }: { theme: Theme }) {
+export function Settings({ theme: initial, onClose }: Props) {
   const texts = useTexts();
   const [open, setOpen] = useState(false);
   // Here and not in the panel, which forgets everything when it closes.
@@ -54,7 +57,10 @@ export function Settings({ theme: initial }: { theme: Theme }) {
             applyTheme(chosen);
             setTheme(chosen);
           }}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            onClose?.();
+          }}
         />
       )}
     </>
@@ -93,11 +99,11 @@ function Panel({ theme, onTheme, onClose }: PanelProps) {
       <Tabs current={tab} onChoose={setTab} />
       {/* Only the chosen one, so that each one loads when it is shown. */}
       <div role="tabpanel" id="settings-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === "preferences" ? (
+        {tab === "preferences" && (
           <Preferences theme={theme} onTheme={onTheme} />
-        ) : (
-          <Memories />
         )}
+        {tab === "memories" && <Memories />}
+        {tab === "phrases" && <Phrases />}
       </div>
     </dialog>
   );
@@ -112,10 +118,10 @@ function Tabs({ current, onChoose }: TabsProps) {
   function press(event: KeyboardEvent) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    // There are two: in both directions comes the other one.
-    const other = TABS.find((tab) => tab !== current)!;
-    onChoose(other);
-    list.current?.querySelector<HTMLElement>(`#tab-${other}`)?.focus();
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const next = TABS.at((TABS.indexOf(current) + step) % TABS.length)!;
+    onChoose(next);
+    list.current?.querySelector<HTMLElement>(`#tab-${next}`)?.focus();
   }
 
   return (
